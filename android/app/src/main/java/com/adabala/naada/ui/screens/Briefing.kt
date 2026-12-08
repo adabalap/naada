@@ -233,6 +233,13 @@ private fun statusLine(s: BriefingSource): String {
             (if (h < 1) "Updated under an hour ago" else "Updated ${h.toInt()} h ago") + quality
         }
         "stale" -> "No new bulletin in the last ${s.ageHours.toInt()} h"
-        else -> "Unavailable right now"
+        else -> "Unavailable right now · " + when {
+            "404" in s.reason -> "not published at this address"
+            "feed_not_found" in s.reason -> "couldn't find its feed"
+            "no_bulletins" in s.reason -> "no bulletins listed"
+            "no_playable" in s.reason -> "no playable episodes"
+            "Timeout" in s.reason || "Connection" in s.reason -> "source not responding"
+            else -> "source error"
+        }
     }
 }

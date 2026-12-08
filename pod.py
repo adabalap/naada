@@ -363,59 +363,127 @@ def _itunes_search(q, limit):
 
 
 # ── RSS (paste-a-feed, and iTunes results) ──────────────────────────────────
+# Feeds are parsed into one simple shape, by feedparser when it's installed
+# and by a small standard-library parser when it isn't — so a missed
+# `pip install` can't silently break podcasts and the daily briefing.
+_ITUNES_NS = "{http://www.itunes.com/dtds/podcast-1.0.dtd}"
+
+
+def _parse_with_feedparser(content):
+    parsed = feedparser.parse(content)
+    if parsed.bozo and not parsed.entries:
+        raise ValueError("not a podcast feed")
+    f = parsed.feed
+    img_obj = f.get("image") or {}
+    feed = {
+        "title": f.get("title"), "language": f.get("language"),
+        "author": f.get("author") or f.get("itunes_author"),
+        "image": img_obj.get("href", "") if hasattr(img_obj, "get") else "",
+        "description": f.get("subtitle") or f.get("summary") or f.get("description"),
+        "categories": [t.get("term") for t in (f.get("tags") or []) if t.get("term")][:4],
+    }
+    entries = []
+    for e in parsed.entries:
+        enc = next((l for l in (e.get("links") or []) if l.get("rel") == "enclosure"), None) \
+            or (e.get("enclosures") or [None])[0]
+        ep_img_obj = e.get("image") or {}
+        entries.append({
+            "title": e.get("title"), "guid": e.get("id") or e.get("guid"),
+            "enclosure": (enc or {}).get("href"), "type": (enc or {}).get("type"),
+            "published": int(calendar.timegm(e.published_parsed)) if e.get("published_parsed") else 0,
+            "duration": e.get("itunes_duration"), "description": e.get("summary") or e.get("description"),
+            "author": e.get("author"),
+            "image": ep_img_obj.get("href") if hasattr(ep_img_obj, "get") else None,
+        })
+    return feed, entries
+
+
+def _parse_with_stdlib(content):
+    import xml.etree.ElementTree as ET
+    from email.utils import parsedate_to_datetime
+    try:
+        root = ET.fromstring(content)
+    except ET.ParseError as e:
+        raise ValueError("not a podcast feed") from e
+    ch = root.find("channel")
+    if ch is None:
+        raise ValueError("not a podcast feed")
+
+    def t(el, tag):
+        x = el.find(tag)
+        return (x.text or "").strip() if x is not None and x.text else ""
+
+    def itunes_img(el):
+        x = el.find(_ITUNES_NS + "image")
+        return x.get("href", "") if x is not None else ""
+
+    feed = {
+        "title": t(ch, "title"), "language": t(ch, "language"),
+        "author": t(ch, _ITUNES_NS + "author"),
+        "image": itunes_img(ch) or t(ch, "image/url"),
+        "description": t(ch, _ITUNES_NS + "subtitle") or t(ch, "description"),
+        "categories": [c.get("text") for c in ch.findall(_ITUNES_NS + "category") if c.get("text")][:4],
+    }
+    entries = []
+    for it in ch.findall("item"):
+        enc = it.find("enclosure")
+        published = 0
+        if t(it, "pubDate"):
+            try:
+                published = int(parsedate_to_datetime(t(it, "pubDate")).timestamp())
+            except (TypeError, ValueError):
+                published = 0
+        entries.append({
+            "title": t(it, "title"), "guid": t(it, "guid"),
+            "enclosure": enc.get("url") if enc is not None else None,
+            "type": enc.get("type") if enc is not None else None,
+            "published": published, "duration": t(it, _ITUNES_NS + "duration"),
+            "description": t(it, "description") or t(it, _ITUNES_NS + "summary"),
+            "author": t(it, _ITUNES_NS + "author"), "image": itunes_img(it) or None,
+        })
+    return feed, entries
+
+
 def _rss_episodes(feed_url):
-    if feedparser is None:
-        raise RuntimeError("feedparser is not installed")
     url, _ = https_url(feed_url)
     r = _session.get(url or feed_url, timeout=TIMEOUT)
     if r.status_code >= 400 and feed_url.startswith("http://"):
         r = _session.get(feed_url, timeout=TIMEOUT)   # fetching the FEED server-side over http is fine
     r.raise_for_status()
-    parsed = feedparser.parse(r.content)
-    if parsed.bozo and not parsed.entries:
-        raise ValueError("not a podcast feed")
-    f = parsed.feed
+    f, entries = (_parse_with_feedparser if feedparser is not None else _parse_with_stdlib)(r.content)
     feed_key = _feed_key(feed_url=feed_url)
-    img_obj = f.get("image") or {}
-    image = img_obj.get("href", "") if hasattr(img_obj, "get") else ""
+    image = f.get("image") or ""
     img, _ = https_url(image)
     show = {
         "id": f"pod:show:{feed_key}",
         "title": _text(f.get("title"), 200),
-        "author": _text(f.get("author") or f.get("itunes_author"), 120),
+        "author": _text(f.get("author"), 120),
         "image": img,
         "language": str(f.get("language") or ""),
-        "description": _text(f.get("subtitle") or f.get("summary") or f.get("description"), 400),
-        "episode_count": len(parsed.entries),
-        "categories": [t.get("term") for t in (f.get("tags") or []) if t.get("term")][:4],
+        "description": _text(f.get("description"), 400),
+        "episode_count": len(entries),
+        "categories": f.get("categories") or [],
         "feed_id": "",
         "feed_url": feed_url,
         "source": "rss",
     }
     eps = []
-    for e in parsed.entries[:MAX_EPISODES]:
-        enc = next((l for l in (e.get("links") or []) if l.get("rel") == "enclosure"), None) \
-            or (e.get("enclosures") or [None])[0]
-        if not enc or not enc.get("href"):
+    for e in entries[:MAX_EPISODES]:
+        if not e.get("enclosure"):
             continue
-        published = 0
-        if e.get("published_parsed"):
-            published = int(calendar.timegm(e.published_parsed))   # feedparser gives UTC
-        ep_img_obj = e.get("image") or {}
-        ep_img = ep_img_obj.get("href") if hasattr(ep_img_obj, "get") else None
         eps.append(episode_dict(
-            ep_key=_sha(e.get("id") or e.get("guid") or enc.get("href")),
+            ep_key=_sha(e.get("guid") or e["enclosure"]),
             feed_key=feed_key,
             title=e.get("title"),
             show_title=show["title"],
             author=e.get("author") or show["author"],
-            image=ep_img or image,
-            duration=e.get("itunes_duration"),
-            enclosure=enc.get("href"),
-            enclosure_type=enc.get("type"),
-            published=published,
+            image=e.get("image") or image,
+            duration=e.get("duration"),
+            enclosure=e["enclosure"],
+            enclosure_type=e.get("type"),
+            published=e.get("published") or 0,
             language=show["language"],
-            description=e.get("summary") or e.get("description"),
+            description=e.get("description"),
             feed_url=feed_url,
         ))
     return show, eps
@@ -528,7 +596,8 @@ def health():
     status = {
         "podcastindex": "not_configured",
         "itunes": "unknown",
-        "feedparser": "ok" if feedparser is not None else "missing",
+        # Without feedparser, feeds still work through the built-in parser.
+        "feedparser": "ok" if feedparser is not None else "missing (using built-in parser)",
     }
     if pi_configured():
         try:
@@ -543,7 +612,7 @@ def health():
         status["itunes"] = "ok" if r.ok else "error"
     except requests.RequestException:
         status["itunes"] = "unreachable"
-    status["ok"] = status["feedparser"] == "ok" and "ok" in (status["podcastindex"], status["itunes"])
+    status["ok"] = "ok" in (status["podcastindex"], status["itunes"])
     return jsonify(status)
 
 

@@ -165,6 +165,15 @@ class Pod(unittest.TestCase):
         self.assertEqual(j["unplayable"], 1)
         self.assertNotIn("http://", str(j).replace("https://", ""))
 
+    def test_rss_without_feedparser(self):
+        with mock.patch.object(pod, "feedparser", None):
+            j = self.c.get("/api/v1/pod/episodes?feed_url=https://example.org/feed.xml&x=1", headers=H).get_json()
+        self.assertEqual(j["show"]["title"], "Telugu Kathalu")
+        self.assertEqual(j["show"]["image"], "https://cdn.example.org/show.jpg")
+        ok = next(e for e in j["episodes"] if e["title"] == "Episode & One")
+        self.assertEqual((ok["duration"], ok["description"], ok["url"]), (3723, "Notes here", "https://media.example.org/ep1.mp3"))
+        self.assertGreater(ok["published"], 1700000000)
+
     def test_trending_language(self):
         j = self.c.get("/api/v1/pod/trending?lang=te", headers=H).get_json()
         self.assertEqual(j["shows"][0]["title"], "Trending Telugu")

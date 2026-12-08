@@ -63,16 +63,16 @@ CATALOGUE = [
          lang="hi", kind="itunes", itunes_id="1527546926", fresh_h=36, cadence="Weekday evenings"),
     # ── Regional (AIR regional news units) ──
     dict(id="air-hyderabad-te", name="Regional News · Hyderabad", publisher="All India Radio", scope="regional",
-         lang="te", kind="air", air_page="/bulletins-category/regional-audio/", rnu="hyderabad", air_lang="telugu", fresh_h=24,
+         lang="te", kind="air", air_page="/bulletins-city/hyderabad/", air_lang="telugu", fresh_h=24,
          cadence="Daily"),
     dict(id="air-vijayawada-te", name="Regional News · Vijayawada", publisher="All India Radio", scope="regional",
-         lang="te", kind="air", air_page="/bulletins-category/regional-audio/", rnu="vijayawada", air_lang="telugu", fresh_h=24,
+         lang="te", kind="air", air_page="/bulletins-city/vijayawada/", air_lang="telugu", fresh_h=24,
          cadence="Daily"),
     dict(id="air-chennai-ta", name="Regional News · Chennai", publisher="All India Radio", scope="regional",
-         lang="ta", kind="air", air_page="/bulletins-category/regional-audio/", rnu="chennai", air_lang="tamil", fresh_h=24,
+         lang="ta", kind="air", air_page="/bulletins-city/chennai/", air_lang="tamil", fresh_h=24,
          cadence="Daily"),
     dict(id="air-bengaluru-kn", name="Regional News · Bengaluru", publisher="All India Radio", scope="regional",
-         lang="kn", kind="air", air_page="/bulletins-category/regional-audio/", rnu="bengaluru|bangalore", air_lang="kannada",
+         lang="kn", kind="air", air_page="/bulletins-city/bengaluru/", air_lang="kannada",
          fresh_h=24, cadence="Daily"),
 ]
 BY_ID = {s["id"]: s for s in CATALOGUE}
@@ -187,7 +187,7 @@ def _ist_ts(day, mon, year, hh, mm):
     return int(dt.timestamp())
 
 
-def parse_air_cards(html):
+def parse_air_cards(html, language=""):
     """bulletins-city pages: each bulletin is a card with an MP3 link, a
     heading ending in the time (e.g. "Telugu Telugu 1230") and a date."""
     out = []
@@ -200,7 +200,11 @@ def parse_air_cards(html):
             continue
         # The time ("1230") sits before the date; searching after it would
         # misread the year ("2026") as 20:26.
-        t = _TIME_RE.search(chunk[:d.start()])
+        head = chunk[:d.start()]
+        # Station pages mix languages ("Hyderabad Telugu 1310", "Hyderabad Urdu 1750").
+        if language and language not in head.lower():
+            continue
+        t = _TIME_RE.search(head)
         hh, mm = (t.group(1), t.group(2)) if t else ("00", "00")
         out.append({"url": pod.https_url(m.group(1) if m.group(1).startswith("http") else AIR_BASE + m.group(1))[0],
                     "published": _ist_ts(d.group(1), d.group(2), d.group(3), hh, mm),
@@ -233,7 +237,7 @@ def parse_air_table(html):
 
 def _latest_from_air(src):
     html = _air_page(src["air_page"])
-    items = parse_air_table(html) if "rnu" in src else parse_air_cards(html)
+    items = parse_air_table(html) if "rnu" in src else parse_air_cards(html, src.get("air_lang", ""))
     if "rnu" in src:
         rnu = re.compile(src["rnu"], re.I)
         items = [i for i in items if rnu.search(i["rnu"]) and src["air_lang"] in i["language"].lower()]

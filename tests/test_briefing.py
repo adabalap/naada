@@ -46,6 +46,10 @@ TABLE = f"""<table><tr><th>RNU Name</th><th>Language</th><th>Time</th><th>Play</
 <tr><td>Chennai</td><td>Tamil</td><td>07:00</td><td><a href="https://newsonair.gov.in/wp-content/uploads/x/che.mp3">x</a></td><td>{old_day}</td></tr>
 </table>"""
 
+STATION = f"""<div><a href="https://newsonair.gov.in/wp-content/uploads/x/hyd-urdu.mp3">Play</a><h3>Hyderabad Urdu {(now_ist - timedelta(minutes=30)).strftime('%H%M')}</h3><span>{today}</span></div>
+<div><a href="https://newsonair.gov.in/wp-content/uploads/x/hyd-tel.mp3">Play</a><h3>Hyderabad Telugu {(now_ist - timedelta(hours=1)).strftime('%H%M')}</h3><span>{today}</span></div>
+<div><a href="https://newsonair.gov.in/wp-content/uploads/x/hyd-tel-old.mp3">Play</a><h3>Hyderabad Telugu 1310</h3><span>{old_day}</span></div>"""
+
 # MPEG1 Layer III, 64 kbps (index 5), behind a small ID3 tag
 MP3_64 = b"ID3\x03\x00\x00\x00\x00\x00\x02AB" + bytes([0xFF, 0xFB, 0x50, 0x00]) + b"\x00" * 64
 
@@ -78,6 +82,10 @@ def fake_get(url, params=None, headers=None, timeout=None, **kw):
         return R(text=CARDS)
     if url.endswith("/bulletins-category/regional-audio/"):
         return R(text=TABLE)
+    if url.endswith("/bulletins-city/hyderabad/"):
+        return R(text=STATION)
+    if url.endswith("/bulletins-city/vijayawada/") or url.endswith("/bulletins-city/chennai/") or url.endswith("/bulletins-city/bengaluru/"):
+        return R(status=404)
     if url.endswith("/bulletins-city/tamil/"):
         return R(status=404)
     if url == pod.ITUNES_SEARCH:
@@ -133,6 +141,17 @@ class Briefing(unittest.TestCase):
         self.assertTrue(air["url"].startswith("https://newsonair.gov.in/"))
         # resolvable by the stream endpoint like any episode
         self.assertEqual(self.c.get(f"/api/v1/stream/{air['id']}", headers=H).get_json()["url"], air["url"])
+
+    def test_station_page_filters_language(self):
+        st = briefing.check_source(briefing.BY_ID["air-hyderabad-te"])
+        self.assertEqual(st["status"], "ok")
+        self.assertTrue(st["episode"]["url"].endswith("hyd-tel.mp3"))    # Telugu, not the newer Urdu one
+
+    def test_feeds_work_without_feedparser(self):
+        with mock.patch.object(pod, "feedparser", None):
+            st = briefing.check_source(briefing.BY_ID["bbc-global"])
+        self.assertEqual(st["status"], "ok")
+        self.assertEqual(st["episode"]["duration"], 300)
 
     def test_unavailable_source(self):
         st = briefing.check_source(briefing.BY_ID["air-national-ta"])
