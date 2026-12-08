@@ -231,6 +231,32 @@ class Accounts(unittest.TestCase):
         self.assertEqual(self.join("Someone", code=code).status_code, 403)
         self.assertEqual(self.join("lakshmi").status_code, 409)
 
+    def test_listen_together(self):
+        guest = {"X-Naada-Token": self.join("Bhanu").get_json()["token"]}
+        q = [{"id": "s1", "title": "One"}, {"id": "s2", "title": "Two"}]
+        r = self.c.post("/api/v1/listen", json={"queue": q, "index": 0, "position_ms": 1000, "playing": True}, headers=H)
+        self.assertEqual(r.status_code, 201)
+        code = r.get_json()["code"]
+        self.assertTrue(r.get_json()["is_host"])
+        g = self.c.get(f"/api/v1/listen/{code.lower()}", headers=guest).get_json()
+        self.assertFalse(g["is_host"])
+        self.assertEqual(g["state"]["queue"][1]["id"], "s2")
+        self.assertNotIn("suggestions", g)
+        # The guest can't drive, but can suggest; the host sees it once.
+        self.assertEqual(self.c.put(f"/api/v1/listen/{code}", json={"queue": q, "index": 1}, headers=guest).status_code, 403)
+        self.assertEqual(self.c.post(f"/api/v1/listen/{code}/suggest", json={"song": {"id": "s9", "title": "Nine"}}, headers=guest).status_code, 201)
+        h = self.c.get(f"/api/v1/listen/{code}", headers=H).get_json()
+        self.assertEqual([x["name"] for x in h["listeners"]], ["Bhanu"])
+        sid = h["suggestions"][0]["id"]
+        h = self.c.put(f"/api/v1/listen/{code}", json={"queue": q, "index": 1, "handled_suggestions": [sid]}, headers=H).get_json()
+        self.assertEqual((h["state"]["index"], h["suggestions"]), (1, []))
+        self.assertEqual(self.c.put(f"/api/v1/listen/{code}", json={"queue": [], "index": 0}, headers=H).status_code, 400)
+        # Ending it.
+        self.c.delete(f"/api/v1/listen/{code}", headers=H)
+        self.assertTrue(self.c.get(f"/api/v1/listen/{code}", headers=guest).get_json()["ended"])
+        self.assertEqual(self.c.get("/api/v1/listen/NOPE99", headers=guest).status_code, 404)
+        self.assertEqual(self.c.get(f"/listen/{code}").status_code, 200)
+
     def test_login_lockout_and_signin_code(self):
         self.assertEqual(self.join("Anand", pin="1357").status_code, 200)
         ok = self.c.post("/api/v1/auth/login", json={"name": "anand", "pin": "1357"})

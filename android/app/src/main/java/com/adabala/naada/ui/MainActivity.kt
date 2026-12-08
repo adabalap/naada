@@ -60,6 +60,7 @@ class Nav(private val nc: NavHostController) {
     fun addProfile() = go("addprofile")
     fun admin() = go("admin")
     fun routine() = go("routine")
+    fun listen(code: String = "") = go(if (code.isBlank()) "listen" else "listen?code=${Uri.encode(code)}")
     fun mix(key: String) = go("mix/${Uri.encode(key)}")
     fun wrapped() = go("wrapped")
     fun home() { nc.navigate("home") { popUpTo("home") { inclusive = false }; launchSingleTop = true } }
@@ -136,7 +137,9 @@ class MainActivity : ComponentActivity() {
         val segs = data.pathSegments
         val id = when {
             data.scheme == "naada" && data.host == "share" -> segs.firstOrNull()
+            data.scheme == "naada" && data.host == "listen" -> segs.firstOrNull()?.let { "listen:$it" }
             segs.size >= 2 && segs[0] == "share" -> segs[1]
+            segs.size >= 2 && segs[0] == "listen" -> "listen:${segs[1]}"
             else -> null
         }
         if (!id.isNullOrBlank()) sharedId.value = id

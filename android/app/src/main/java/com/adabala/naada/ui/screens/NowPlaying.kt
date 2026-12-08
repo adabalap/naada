@@ -51,6 +51,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
@@ -157,6 +158,10 @@ fun NowPlayingScreen(onClose: () -> Unit) {
                         Text("NOW PLAYING", color = Color.White.copy(alpha = .6f), fontSize = 11.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.SemiBold)
                         Text(song.album.ifBlank { song.artist }, color = Color.White, style = MaterialTheme.typography.bodyMedium,
                             maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+                    }
+                    val navL = com.adabala.naada.ui.LocalNav.current
+                    IconButton(onClick = { navL.listen() }) {
+                        Icon(Icons.Rounded.Groups, "Listen together", tint = Color.White)
                     }
                     IconButton(onClick = { showActions = true }) { Icon(Icons.Rounded.MoreVert, "More", tint = Color.White) }
                 }

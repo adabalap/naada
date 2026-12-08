@@ -139,6 +139,11 @@ class PlayerController(
     }
 
     fun pause() { controller?.pause() }
+    fun resume() {
+        val c = controller ?: return
+        if (c.playbackState == Player.STATE_IDLE) c.prepare()
+        c.play()
+    }
     fun setVolume(v: Float) { controller?.volume = v }
 
     // ── Commands ───────────────────────────────────────────────────────────

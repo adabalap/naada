@@ -189,6 +189,17 @@ class NaadaApi(private val settings: SettingsStore, private val profiles: Profil
 
     suspend fun sharedPlaylist(id: String): SharedPlaylist = get("share/$id", ser())
 
+    // ── Listen together ────────────────────────────────────────────────────
+    private fun listenBody(u: ListenUpdate) =
+        NaadaJson.encodeToString(ListenUpdate.serializer(), u.copy(queue = u.queue.take(200).map { it.forStorage() }))
+    suspend fun listenStart(u: ListenUpdate): ListenSession = send("listen", "POST", listenBody(u), ser())
+    suspend fun listenUpdate(code: String, u: ListenUpdate): ListenSession = send("listen/$code", "PUT", listenBody(u), ser())
+    suspend fun listenGet(code: String): ListenSession = get("listen/$code", ser())
+    suspend fun listenEnd(code: String) { runCatching { send("listen/$code", "DELETE", "{}", ser<RevResponse>()) } }
+    suspend fun listenSuggest(code: String, song: Song) {
+        send("listen/$code/suggest", "POST", NaadaJson.encodeToString(SuggestBody.serializer(), SuggestBody(song.forStorage())), ser<RevResponse>())
+    }
+
     // ── Accounts ───────────────────────────────────────────────────────────
     private val device get() = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
 

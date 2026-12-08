@@ -41,6 +41,7 @@ class AppGraph(app: Application) {
     val mixes = com.adabala.naada.data.MixRepository(library, api)
     val player = PlayerController(app, scope, playback, podcasts)
     val routine = com.adabala.naada.playback.RoutineStore(app)
+    val listen = com.adabala.naada.playback.ListenTogether(api, player, scope)
 
     /** Music language of whoever is listening (profile first, then this phone's default). */
     fun currentLang(): String =

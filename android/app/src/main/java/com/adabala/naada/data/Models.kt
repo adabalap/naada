@@ -284,3 +284,41 @@ data class MonthStats(
     @SerialName("top_artists") val topArtists: List<NamePlays> = emptyList(),
     val languages: List<LangPlays> = emptyList(),
 )
+
+// ── Listen together ─────────────────────────────────────────────────────────
+@Serializable
+data class ListenState(
+    val queue: List<Song> = emptyList(),
+    val index: Int = 0,
+    @SerialName("position_ms") val positionMs: Long = 0,
+    val playing: Boolean = true,
+)
+
+@Serializable data class ListenUser(val id: String = "", val name: String = "", val color: String = "")
+
+@Serializable data class ListenSuggestion(val id: Long = 0, val by: String = "", val song: Song = Song(id = ""))
+
+@Serializable
+data class ListenSession(
+    val code: String = "",
+    val ended: Boolean = false,
+    val host: ListenUser = ListenUser(),
+    @SerialName("is_host") val isHost: Boolean = false,
+    val state: ListenState = ListenState(),
+    @SerialName("state_at") val stateAt: Double = 0.0,
+    @SerialName("server_time") val serverTime: Double = 0.0,
+    val listeners: List<ListenUser> = emptyList(),
+    val url: String = "",
+    val suggestions: List<ListenSuggestion> = emptyList(),
+)
+
+@Serializable
+data class ListenUpdate(
+    val queue: List<Song>,
+    val index: Int,
+    @SerialName("position_ms") val positionMs: Long,
+    val playing: Boolean,
+    @SerialName("handled_suggestions") val handledSuggestions: List<Long> = emptyList(),
+)
+
+@Serializable data class SuggestBody(val song: Song)

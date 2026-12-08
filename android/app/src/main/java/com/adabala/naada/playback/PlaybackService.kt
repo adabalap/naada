@@ -18,6 +18,11 @@ import androidx.media3.session.CommandButton
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import androidx.media3.session.MediaLibraryService
+import androidx.media3.session.MediaLibraryService.MediaLibrarySession
+import androidx.media3.session.MediaLibraryService.LibraryParams
+import androidx.media3.session.LibraryResult
+import kotlinx.coroutines.guava.future
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import com.adabala.naada.NaadaApp
@@ -38,9 +43,10 @@ import kotlinx.coroutines.launch
  * owns the notification / lock-screen / Bluetooth controls, and survives the
  * UI being swiped away.
  */
-class PlaybackService : MediaSessionService() {
+class PlaybackService : MediaLibraryService() {
 
-    private var session: MediaSession? = null
+    private var session: MediaLibrarySession? = null
+    private val browser by lazy { AutoBrowser(app.graph) }
     private lateinit var player: ExoPlayer
     private val app get() = application as NaadaApp
     private val likeCommand = SessionCommand(CMD_LIKE, Bundle.EMPTY)
@@ -116,9 +122,8 @@ class PlaybackService : MediaSessionService() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
-        session = MediaSession.Builder(this, player)
+        session = MediaLibrarySession.Builder(this, player, SessionCallback())
             .setSessionActivity(openApp)
-            .setCallback(SessionCallback())
             .build()
 
         setMediaNotificationProvider(
@@ -141,7 +146,7 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         // Swiping the app away while paused ends the service; while playing, music continues.
@@ -220,7 +225,64 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
-    private inner class SessionCallback : MediaSession.Callback {
+    private inner class SessionCallback : MediaLibrarySession.Callback {
+        // ── Browsing (Android Auto, Assistant, Bluetooth head units) ──────
+        override fun onGetLibraryRoot(
+            session: MediaLibrarySession, browser: MediaSession.ControllerInfo, params: LibraryParams?
+        ): ListenableFuture<LibraryResult<MediaItem>> =
+            Futures.immediateFuture(LibraryResult.ofItem(this@PlaybackService.browser.root(), params))
+
+        override fun onGetChildren(
+            session: MediaLibrarySession, browser: MediaSession.ControllerInfo, parentId: String,
+            page: Int, pageSize: Int, params: LibraryParams?
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = scope.future {
+            val all = this@PlaybackService.browser.children(parentId)
+            val from = (page * pageSize).coerceAtMost(all.size)
+            LibraryResult.ofItemList(ImmutableList.copyOf(all.subList(from, (from + pageSize).coerceAtMost(all.size))), params)
+        }
+
+        override fun onGetItem(
+            session: MediaLibrarySession, browser: MediaSession.ControllerInfo, mediaId: String
+        ): ListenableFuture<LibraryResult<MediaItem>> = scope.future {
+            val item = this@PlaybackService.browser.children(AutoBrowser.ROOT).firstOrNull { it.mediaId == mediaId }
+                ?: MediaItem.Builder().setMediaId(mediaId).build()
+            LibraryResult.ofItem(item, null)
+        }
+
+        override fun onSearch(
+            session: MediaLibrarySession, browser: MediaSession.ControllerInfo, query: String, params: LibraryParams?
+        ): ListenableFuture<LibraryResult<Void>> {
+            scope.launch {
+                val n = this@PlaybackService.browser.search(query).size
+                session.notifySearchResultChanged(browser, query, n, params)
+            }
+            return Futures.immediateFuture(LibraryResult.ofVoid())
+        }
+
+        override fun onGetSearchResult(
+            session: MediaLibrarySession, browser: MediaSession.ControllerInfo, query: String,
+            page: Int, pageSize: Int, params: LibraryParams?
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = scope.future {
+            val all = this@PlaybackService.browser.search(query)
+            val from = (page * pageSize).coerceAtMost(all.size)
+            LibraryResult.ofItemList(ImmutableList.copyOf(all.subList(from, (from + pageSize).coerceAtMost(all.size))), params)
+        }
+
+        /** A browser picked a song/collection, or a voice search: build the real queue. */
+        override fun onSetMediaItems(
+            mediaSession: MediaSession, controller: MediaSession.ControllerInfo,
+            mediaItems: MutableList<MediaItem>, startIndex: Int, startPositionMs: Long
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = scope.future {
+            val resolved = this@PlaybackService.browser.resolve(mediaItems, startIndex)
+            if (resolved != null) {
+                val (songs, at) = resolved
+                songs.forEach { app.graph.playback.resolver.prime(it) }
+                MediaSession.MediaItemsWithStartPosition(songs.map { it.toMediaItem() }, at, 0L)
+            } else {
+                MediaSession.MediaItemsWithStartPosition(mediaItems.map { it.withPlaybackUri() }, startIndex, startPositionMs)
+            }
+        }
+
         override fun onConnect(
             session: MediaSession,
             controller: MediaSession.ControllerInfo

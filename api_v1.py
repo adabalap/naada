@@ -33,7 +33,7 @@ from datetime import date
 from flask import Blueprint, Response, g, jsonify, request
 
 API_VERSION = 1
-SERVER_VERSION = "49.0"
+SERVER_VERSION = "50.0"
 HISTORY_CAP = 5000          # rows kept per person (enough for a monthly recap)
 HISTORY_RETURN = 200        # rows returned by GET /library
 OWNER_ID = "owner"
@@ -94,6 +94,27 @@ CREATE TABLE IF NOT EXISTS shares (
 CREATE TABLE IF NOT EXISTS meta (
     k TEXT PRIMARY KEY,
     v TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS listen_sessions (
+    code        TEXT PRIMARY KEY,
+    host_id     TEXT NOT NULL,
+    state_json  TEXT NOT NULL,
+    state_at    REAL NOT NULL,
+    created_at  REAL NOT NULL,
+    ended       INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS listen_members (
+    code     TEXT NOT NULL,
+    user_id  TEXT NOT NULL,
+    seen_at  REAL NOT NULL,
+    PRIMARY KEY (code, user_id)
+);
+CREATE TABLE IF NOT EXISTS listen_suggestions (
+    id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    code     TEXT NOT NULL,
+    user_id  TEXT NOT NULL,
+    song_json TEXT NOT NULL,
+    at       REAL NOT NULL
 );
 """
 
@@ -537,7 +558,7 @@ def info():
         "server_version": SERVER_VERSION,
         "ai_enabled": bool(_ai_enabled and _ai_enabled()),
         "features": ["library_sync", "stream_resolve", "lyrics", "radio", "ai_anecdote",
-                     "ai_trivia", "ai_mood", "share", "history_clear", "accounts"],
+                     "ai_trivia", "ai_mood", "share", "history_clear", "accounts", "listen_together"],
         "accounts": True,
         "token_required": bool(_master_token()),
         "user": _public_user(u) if u else None,
@@ -1051,6 +1072,173 @@ footer{{text-align:center;opacity:.5;font-size:12px;padding-bottom:30px}}
 OPEN_PATHS = ("/api/v1/auth/", "/api/v1/info")
 
 
+# ── Listen together ─────────────────────────────────────────────────────────
+# A host shares what they are playing; friends on the same server follow it.
+# Plain polling (every few seconds) keeps this working behind Cloudflare and
+# across gunicorn workers without websockets: all state lives in SQLite.
+LISTEN_MAX_QUEUE = 200
+LISTEN_IDLE_SECS = 6 * 3600       # a session nobody has updated for 6 h is over
+LISTEN_ONLINE_SECS = 30           # "listening now" = polled within 30 s
+_LISTEN_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+
+def _listen_state(body):
+    queue = [c for c in (_clean_song(x) for x in (body.get("queue") or [])[:LISTEN_MAX_QUEUE]) if c]
+    try:
+        index = int(body.get("index", 0))
+        position = max(0, int(body.get("position_ms", 0)))
+    except (TypeError, ValueError):
+        return None
+    if not queue or not (0 <= index < len(queue)):
+        return None
+    return {"queue": queue, "index": index, "position_ms": position, "playing": bool(body.get("playing", True))}
+
+
+def _listen_row(conn, code):
+    row = conn.execute("SELECT * FROM listen_sessions WHERE code=?", (code,)).fetchone()
+    if row and not row["ended"] and time.time() - row["state_at"] > LISTEN_IDLE_SECS:
+        with conn:
+            conn.execute("UPDATE listen_sessions SET ended=1 WHERE code=?", (code,))
+        row = conn.execute("SELECT * FROM listen_sessions WHERE code=?", (code,)).fetchone()
+    return row
+
+
+def _listen_payload(conn, row, viewer_id):
+    now = time.time()
+    host = _user_row(conn, row["host_id"])
+    members = conn.execute(
+        "SELECT m.user_id, u.name, u.color FROM listen_members m JOIN users u ON u.id = m.user_id "
+        "WHERE m.code=? AND m.seen_at>? AND m.user_id<>? ORDER BY m.seen_at DESC",
+        (row["code"], now - LISTEN_ONLINE_SECS, row["host_id"])).fetchall()
+    out = {"code": row["code"], "ended": bool(row["ended"]),
+           "host": {"id": row["host_id"], "name": host["name"] if host else "", "color": host["color"] if host else ""},
+           "is_host": viewer_id == row["host_id"],
+           "state": json.loads(row["state_json"]), "state_at": row["state_at"], "server_time": now,
+           "listeners": [{"id": m["user_id"], "name": m["name"], "color": m["color"]} for m in members],
+           "url": f"{_public_base()}/listen/{row['code']}"}
+    if viewer_id == row["host_id"]:
+        sugg = conn.execute(
+            "SELECT s.id, s.song_json, u.name FROM listen_suggestions s LEFT JOIN users u ON u.id = s.user_id "
+            "WHERE s.code=? ORDER BY s.id", (row["code"],)).fetchall()
+        out["suggestions"] = [{"id": x["id"], "by": x["name"] or "", "song": json.loads(x["song_json"])} for x in sugg]
+    return out
+
+
+@bp.route("/listen", methods=["POST"])
+def listen_start():
+    err = _need_user()
+    if err:
+        return err
+    st = _listen_state(request.get_json(silent=True) or {})
+    if st is None:
+        return _bad("queue, index required")
+    conn, uid, now = _db(), _uid(), time.time()
+    code = "".join(secrets.choice(_LISTEN_ALPHABET) for _ in range(6))
+    with conn:
+        # One live session per host: starting again ends the previous one.
+        conn.execute("UPDATE listen_sessions SET ended=1 WHERE host_id=? AND ended=0", (uid,))
+        conn.execute("INSERT INTO listen_sessions(code, host_id, state_json, state_at, created_at) VALUES(?,?,?,?,?)",
+                     (code, uid, json.dumps(st), now, now))
+    return jsonify(_listen_payload(conn, _listen_row(conn, code), uid)), 201
+
+
+@bp.route("/listen/<code>", methods=["GET"])
+def listen_get(code):
+    err = _need_user()
+    if err:
+        return err
+    conn, uid = _db(), _uid()
+    row = _listen_row(conn, code.upper())
+    if not row:
+        return _bad("not_found", 404)
+    if not row["ended"] and uid != row["host_id"]:
+        with conn:
+            conn.execute("INSERT OR REPLACE INTO listen_members(code, user_id, seen_at) VALUES(?,?,?)",
+                         (row["code"], uid, time.time()))
+    return jsonify(_listen_payload(conn, row, uid))
+
+
+@bp.route("/listen/<code>", methods=["PUT"])
+def listen_update(code):
+    err = _need_user()
+    if err:
+        return err
+    conn, uid = _db(), _uid()
+    row = _listen_row(conn, code.upper())
+    if not row:
+        return _bad("not_found", 404)
+    if row["host_id"] != uid:
+        return _bad("host_only", 403)
+    if row["ended"]:
+        return _bad("ended", 410)
+    body = request.get_json(silent=True) or {}
+    st = _listen_state(body)
+    if st is None:
+        return _bad("queue, index required")
+    handled = [int(x) for x in (body.get("handled_suggestions") or []) if str(x).isdigit()][:100]
+    with conn:
+        conn.execute("UPDATE listen_sessions SET state_json=?, state_at=? WHERE code=?",
+                     (json.dumps(st), time.time(), row["code"]))
+        if handled:
+            conn.execute(f"DELETE FROM listen_suggestions WHERE code=? AND id IN ({','.join('?' * len(handled))})",
+                         (row["code"], *handled))
+    return jsonify(_listen_payload(conn, _listen_row(conn, row["code"]), uid))
+
+
+@bp.route("/listen/<code>", methods=["DELETE"])
+def listen_end(code):
+    err = _need_user()
+    if err:
+        return err
+    conn, uid = _db(), _uid()
+    row = _listen_row(conn, code.upper())
+    if not row:
+        return _bad("not_found", 404)
+    with conn:
+        if row["host_id"] == uid:
+            conn.execute("UPDATE listen_sessions SET ended=1 WHERE code=?", (row["code"],))
+            conn.execute("DELETE FROM listen_suggestions WHERE code=?", (row["code"],))
+        else:   # a listener leaving
+            conn.execute("DELETE FROM listen_members WHERE code=? AND user_id=?", (row["code"], uid))
+    return jsonify({"ok": True})
+
+
+@bp.route("/listen/<code>/suggest", methods=["POST"])
+def listen_suggest(code):
+    err = _need_user()
+    if err:
+        return err
+    conn, uid = _db(), _uid()
+    row = _listen_row(conn, code.upper())
+    if not row or row["ended"]:
+        return _bad("not_found", 404)
+    song = _clean_song((request.get_json(silent=True) or {}).get("song") or {})
+    if not song:
+        return _bad("song required")
+    n = conn.execute("SELECT COUNT(*) FROM listen_suggestions WHERE code=?", (row["code"],)).fetchone()[0]
+    if n >= 50:
+        return _bad("too_many_suggestions", 429)
+    with conn:
+        conn.execute("INSERT INTO listen_suggestions(code, user_id, song_json, at) VALUES(?,?,?,?)",
+                     (row["code"], uid, json.dumps(song), time.time()))
+    return jsonify({"ok": True}), 201
+
+
+def listen_page(code):
+    """Public landing page for a listen link: opens the app, or explains how."""
+    esc = html.escape(code.upper())
+    return Response(f"""<!doctype html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Listen together · Naada</title>
+<style>body{{font-family:system-ui,sans-serif;background:#1a0b2e;color:#fff;display:flex;min-height:100vh;
+align-items:center;justify-content:center;margin:0;text-align:center}}.c{{padding:32px;max-width:420px}}
+a.b{{display:inline-block;margin-top:20px;padding:14px 28px;border-radius:999px;background:#e11d75;color:#fff;
+text-decoration:none;font-weight:600}}code{{font-size:28px;letter-spacing:6px;color:#ffc857}}</style></head>
+<body><div class="c"><h1>Listen together</h1><p>You've been invited to listen along on Naada.</p>
+<p><code>{esc}</code></p><a class="b" href="naada://listen/{esc}">Open in Naada</a>
+<p style="opacity:.7;margin-top:24px">No app? Ask whoever sent this for the Naada app and an invite to their server,
+then enter the code under Listen together.</p></div></body></html>""", mimetype="text/html")
+
+
 def register_v1(app, base_dir, resolve_song, ai_enabled):
     """Attach the v1 blueprint and alias every existing /api/* route under
     /api/v1/*. Call once, after all app routes are defined."""
@@ -1069,4 +1257,5 @@ def register_v1(app, base_dir, resolve_song, ai_enabled):
                          methods=methods)
     app.register_blueprint(bp)
     app.add_url_rule("/share/<sid>", endpoint="share_page", view_func=share_page)
+    app.add_url_rule("/listen/<code>", endpoint="listen_page", view_func=listen_page)
     app.before_request(_ai_gate)

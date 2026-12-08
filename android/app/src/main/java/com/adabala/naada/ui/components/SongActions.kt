@@ -37,6 +37,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -117,6 +118,12 @@ fun SongActionsSheet(
             if (song.albumId.isNotEmpty()) Action(Icons.Rounded.Album, "Go to album") { close { nav.album(song.albumId) } }
             if (fromUserPlaylist != null) Action(Icons.Rounded.RemoveCircleOutline, "Remove from this playlist") {
                 close { graph.library.removeFromPlaylist(fromUserPlaylist, song.id) }
+            }
+            val listenMode by graph.listen.mode.collectAsState()
+            (listenMode as? com.adabala.naada.playback.ListenTogether.Mode.Listening)?.let { lm ->
+                if (!song.isPodcast) Action(Icons.Rounded.Groups, "Suggest to ${lm.session.host.name}") {
+                    close { graph.listen.suggest(song) { msg -> toast(context, msg) } }
+                }
             }
             Action(Icons.Rounded.Share, "Share") { sharing = true }
         }

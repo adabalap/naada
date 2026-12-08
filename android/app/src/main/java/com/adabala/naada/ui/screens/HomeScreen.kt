@@ -205,6 +205,7 @@ private fun ProfileMenuSheet(onDismiss: () -> Unit) {
             MenuRow(Icons.Rounded.SwitchAccount, if (profiles.profiles.size > 1) "Switch profile" else "Profiles") { onDismiss(); nav.profiles() }
             MenuRow(Icons.Rounded.PersonAdd, "Add a profile") { onDismiss(); nav.addProfile() }
             if (me?.isAdmin == true) MenuRow(Icons.Rounded.Groups, "Family & friends") { onDismiss(); nav.admin() }
+            MenuRow(Icons.Rounded.Groups, "Listen together") { onDismiss(); nav.listen() }
             MenuRow(Icons.Rounded.Insights, "Your month in music") { onDismiss(); nav.wrapped() }
             MenuRow(Icons.Rounded.Alarm, "Wake-up routine") { onDismiss(); nav.routine() }
             MenuRow(Icons.Rounded.Settings, "Settings") { onDismiss(); nav.settings() }

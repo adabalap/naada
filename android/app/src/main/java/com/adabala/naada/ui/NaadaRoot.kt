@@ -62,6 +62,9 @@ import com.adabala.naada.ui.screens.MoodScreen
 import com.adabala.naada.ui.screens.RoutineScreen
 import com.adabala.naada.ui.screens.MixScreen
 import com.adabala.naada.ui.screens.WrappedScreen
+import com.adabala.naada.ui.screens.ListenScreen
+import com.adabala.naada.ui.screens.ListenBar
+import androidx.navigation.navArgument
 import com.adabala.naada.ui.screens.NowPlayingScreen
 import com.adabala.naada.ui.screens.PlaylistScreen
 import com.adabala.naada.ui.screens.SearchScreen
@@ -128,8 +131,13 @@ fun NaadaRoot(
         }
     }
     LaunchedEffect(sharedId) {
-        if (sharedId != null) { showPlayer = false; runCatching { nav.shared(sharedId) }; onSharedOpened() }
+        if (sharedId != null) {
+            showPlayer = false
+            runCatching { if (sharedId.startsWith("listen:")) nav.listen(sharedId.removePrefix("listen:")) else nav.shared(sharedId) }
+            onSharedOpened()
+        }
     }
+    LaunchedEffect(Unit) { graph.listen.events.collect { toast(context, it) } }
     LaunchedEffect(ui.error) {
         ui.error?.let { toast(context, it); graph.player.clearError() }
     }
@@ -184,9 +192,13 @@ fun NaadaRoot(
                             composable("routine") { RoutineScreen() }
                             composable("mix/{key}") { MixScreen(it.arg("key")) }
                             composable("wrapped") { WrappedScreen() }
+                            composable("listen?code={code}", arguments = listOf(navArgument("code") { defaultValue = "" })) {
+                                ListenScreen(it.arguments?.getString("code").orEmpty())
+                            }
                         }
                     }
 
+                    ListenBar(onOpen = { showPlayer = false; nav.listen() })
                     AnimatedVisibility(visible = ui.song != null) {
                         MiniPlayer(onOpen = { showPlayer = true }, onDismiss = { undo = graph.player.dismiss() })
                     }
