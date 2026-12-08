@@ -7,6 +7,7 @@ import os
 import sys
 import tempfile
 import unittest
+import unittest.mock
 
 os.environ["NAADA_TOKEN"] = "test-token"
 os.environ["NAADA_DB"] = os.path.join(tempfile.mkdtemp(), "library.db")
@@ -150,6 +151,45 @@ class V1(unittest.TestCase):
         self.assertIn("https://c/a.jpg", body)
         self.assertEqual(self.c.get("/share/nope").status_code, 404)
         self.assertEqual(self.c.post("/api/v1/share", json={"songs": []}, headers=H).status_code, 400)
+
+    def test_stats(self):
+        import time as _t
+        now = _t.time()
+        items = [{"song": {"id": f"s{i % 3}", "title": f"T{i % 3}", "artist": "Ilaiyaraaja, SPB",
+                           "language": "telugu", "duration": 300}, "played_at": now - i * 3600} for i in range(6)]
+        items.append({"song": {"id": "pod:x:y", "title": "Episode"}, "played_at": now - 10})
+        self.c.post("/api/v1/library/history", json={"items": items}, headers=H)
+        j = self.c.get("/api/v1/library/stats", headers=H).get_json()
+        self.assertGreaterEqual(j["plays"], 6)
+        self.assertEqual(j["top_artists"][0]["name"], "Ilaiyaraaja")
+        self.assertTrue(all(not t["song"]["id"].startswith("pod:") for t in j["top_songs"]))
+        self.assertGreaterEqual(j["minutes"], 30)
+        self.assertEqual(self.c.get("/api/v1/library/stats?month=2026-13", headers=H).status_code, 400)
+
+    def test_lyrics_meaning(self):
+        naada.CONFIG["gemini_api_key"] = "x"
+        try:
+            with unittest.mock.patch.object(naada, "gemini_generate", return_value='["You are my dream", ""]'):
+                j = self.c.post("/api/v1/ai/lyrics_meaning", json={"song_id": "abc", "lines": ["నువ్వే నా కల", "ఆ ఆ"]}, headers=H).get_json()
+            self.assertEqual(j["meanings"], ["You are my dream", ""])
+            j2 = self.c.post("/api/v1/ai/lyrics_meaning", json={"song_id": "abc", "lines": ["నువ్వే నా కల", "ఆ ఆ"]}, headers=H).get_json()
+            self.assertTrue(j2["cached"])
+        finally:
+            naada.CONFIG["gemini_api_key"] = ""
+
+    def test_app_latest(self):
+        import api_v1
+        rel = {"tag_name": "android-v2.0.17", "body": "notes", "assets": [
+            {"name": "Naada-2.0.17.apk", "browser_download_url": "https://github.com/x/Naada-2.0.17.apk", "size": 3}]}
+
+        class R:
+            def raise_for_status(self): pass
+            def json(self): return rel
+        api_v1._release_cache.update(at=0, data=None)
+        with unittest.mock.patch("requests.get", return_value=R()):
+            j = self.c.get("/api/v1/app/latest", headers=H).get_json()
+        self.assertEqual((j["version_code"], j["version_name"]), (17, "2.0.17"))
+        self.assertTrue(j["apk_url"].endswith(".apk"))
 
 
 class Accounts(unittest.TestCase):

@@ -21,6 +21,7 @@ import hmac
 import html
 import json
 import os
+import re
 import secrets
 import sqlite3
 import threading
@@ -32,8 +33,8 @@ from datetime import date
 from flask import Blueprint, Response, g, jsonify, request
 
 API_VERSION = 1
-SERVER_VERSION = "47.0"
-HISTORY_CAP = 1000          # rows kept per person
+SERVER_VERSION = "49.0"
+HISTORY_CAP = 5000          # rows kept per person (enough for a monthly recap)
 HISTORY_RETURN = 200        # rows returned by GET /library
 OWNER_ID = "owner"
 INVITE_DAYS = 7
@@ -845,6 +846,97 @@ def import_library():
             conn.execute("INSERT OR REPLACE INTO meta(k, v) VALUES(?, ?)", ("folders:" + uid, json.dumps(merged)))
         rev = _bump_rev(conn, uid)
     return jsonify({"rev": rev, "likes": n_likes, "playlists": n_pl, "history": n_hist})
+
+
+# ── Naada Wrapped: a month of listening ─────────────────────────────────────
+@bp.route("/library/stats")
+def library_stats():
+    err = _need_user()
+    if err:
+        return err
+    from datetime import datetime, timedelta, timezone
+    ist = timezone(timedelta(hours=5, minutes=30))
+    month = request.args.get("month") or datetime.now(ist).strftime("%Y-%m")
+    try:
+        start = datetime.strptime(month + "-01", "%Y-%m-%d").replace(tzinfo=ist)
+    except ValueError:
+        return _bad("month_must_be_YYYY-MM")
+    end = (start + timedelta(days=32)).replace(day=1)
+    conn, uid = _db(), _uid()
+    rows = conn.execute("SELECT song_json, played_at FROM history WHERE user_id=? AND played_at>=? AND played_at<? "
+                        "ORDER BY played_at", (uid, start.timestamp(), end.timestamp())).fetchall()
+    songs, artists, langs, hours, days = {}, {}, {}, [0] * 24, set()
+    seconds = 0
+    for r in rows:
+        s = json.loads(r["song_json"])
+        if str(s.get("id", "")).startswith("pod:"):
+            continue
+        sid = s["id"]
+        entry = songs.setdefault(sid, {"song": s, "plays": 0})
+        entry["plays"] += 1
+        seconds += int(s.get("duration") or 0) or 240
+        for a in [x.strip() for x in str(s.get("artist", "")).split(",")[:2] if x.strip()]:
+            artists[a] = artists.get(a, 0) + 1
+        if s.get("language"):
+            langs[s["language"]] = langs.get(s["language"], 0) + 1
+        dt = datetime.fromtimestamp(r["played_at"], ist)
+        hours[dt.hour] += 1
+        days.add(dt.date())
+    streak = best = 0
+    prev = None
+    for d in sorted(days):
+        streak = streak + 1 if prev and (d - prev).days == 1 else 1
+        best = max(best, streak)
+        prev = d
+    plays = sum(v["plays"] for v in songs.values())
+    top_songs = sorted(songs.values(), key=lambda v: -v["plays"])[:5]
+    return jsonify({
+        "month": month,
+        "plays": plays,
+        "minutes": seconds // 60,
+        "unique_songs": len(songs),
+        "days_active": len(days),
+        "longest_streak": best,
+        "busiest_hour": max(range(24), key=lambda h: hours[h]) if plays else None,
+        "top_songs": [{"song": v["song"], "plays": v["plays"]} for v in top_songs],
+        "top_artists": [{"name": a, "plays": n} for a, n in sorted(artists.items(), key=lambda x: -x[1])[:5]],
+        "languages": [{"language": l, "plays": n} for l, n in sorted(langs.items(), key=lambda x: -x[1])],
+    })
+
+
+# ── App updates (GitHub Releases) ───────────────────────────────────────────
+_release_cache = {"at": 0, "data": None}
+
+
+@bp.route("/app/latest")
+def app_latest():
+    """The newest Android build, so installed apps can offer a one-tap update."""
+    import requests as _rq
+    if time.time() - _release_cache["at"] < 15 * 60 and _release_cache["data"]:
+        return jsonify(_release_cache["data"])
+    repo = os.environ.get("NAADA_RELEASE_REPO", "adabalap/naada")
+    try:
+        r = _rq.get(f"https://api.github.com/repos/{repo}/releases/latest",
+                    headers={"Accept": "application/vnd.github+json", "User-Agent": "Naada"}, timeout=10)
+        r.raise_for_status()
+        rel = r.json()
+    except Exception as e:
+        return jsonify({"error": "unavailable", "detail": str(e)[:100]}), 502
+    tag = rel.get("tag_name", "")
+    m = re.search(r"(\d+)\.(\d+)\.(\d+)$", tag)
+    apk = next((a for a in rel.get("assets") or [] if a.get("name", "").endswith(".apk")), None)
+    if not m or not apk:
+        return jsonify({"error": "no_apk"}), 404
+    data = {
+        "version_name": ".".join(m.groups()),
+        "version_code": int(m.group(3)),          # CI uses the run number as versionCode
+        "apk_url": apk.get("browser_download_url", ""),
+        "size": apk.get("size", 0),
+        "notes": (rel.get("body") or "")[:2000],
+        "published_at": rel.get("published_at", ""),
+    }
+    _release_cache.update(at=time.time(), data=data)
+    return jsonify(data)
 
 
 # ── Sharing ─────────────────────────────────────────────────────────────────

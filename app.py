@@ -976,6 +976,45 @@ def ai_anecdote():
     log.info(f"AI anecdote generated for {title!r}")
     return jsonify({"text": text, "cached": False})
 
+@app.route("/api/ai/lyrics_meaning", methods=["POST"])
+def ai_lyrics_meaning():
+    """English meaning for each lyric line, so listeners can follow songs in
+    languages they don't read. Cached per song (lyrics don't change)."""
+    if not CONFIG.get("gemini_api_key"):
+        return jsonify({"error": "ai_disabled", "meanings": []}), 200
+    body = request.get_json(silent=True) or {}
+    lines = [str(x)[:200] for x in (body.get("lines") or [])][:120]
+    song_id = str(body.get("song_id", "")).strip()
+    if not lines or not song_id:
+        return jsonify({"error": "lines_and_song_id_required", "meanings": []}), 400
+    cache_key = f"meaning:{song_id}:{len(lines)}"
+    if cache_key in _ai_cache:
+        return jsonify({"meanings": _ai_cache[cache_key], "cached": True})
+    numbered = "\n".join(f"{i+1}. {l}" for i, l in enumerate(lines))
+    prompt = (
+        f'These are the lyrics of the Indian song "{body.get("title","")}"'
+        + (f' by {body.get("artist","")}' if body.get("artist") else "")
+        + ", one numbered line each:\n" + numbered + "\n\n"
+        "Give a natural English meaning for EACH line, keeping poetic sense but "
+        "plain words. Keep the same numbering and the same number of lines; for "
+        "a line that is only sounds, music cues or repeated vocalisation, give an "
+        "empty string. Respond ONLY with a JSON array of strings, one per line, "
+        "no markdown.")
+    text = gemini_generate(prompt, max_tokens=4000, temperature=0.3)
+    if not text:
+        if time.time() < _ai_cooldown_until:
+            return jsonify({"error": "cooldown", "meanings": []}), 200
+        return jsonify({"error": "no_result", "meanings": []}), 200
+    arr = _parse_trivia_json(text)
+    meanings = [str(x) if not isinstance(x, dict) else str(next(iter(x.values()), "")) for x in arr]
+    if len(meanings) != len(lines):
+        log.warning(f"lyrics_meaning: {len(meanings)} meanings for {len(lines)} lines")
+        meanings = (meanings + [""] * len(lines))[:len(lines)]
+    if any(m.strip() for m in meanings):
+        _ai_cache[cache_key] = meanings
+        _save_ai_cache()
+    return jsonify({"meanings": meanings, "cached": False})
+
 @app.route("/api/ai/trivia", methods=["POST"])
 def ai_trivia():
     if not CONFIG.get("gemini_api_key"):
