@@ -521,19 +521,30 @@ private fun StoryPanel(song: Song) {
 @Composable
 private fun QueuePanel(ui: PlayerUi) {
     val graph = LocalGraph.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = ui.index.coerceAtLeast(0))
+    val rows = remember { androidx.compose.runtime.mutableStateListOf<Song>() }
+    val reorder = remember(listState) {
+        com.adabala.naada.ui.components.ReorderState(rows, listState, firstIndex = 0) { from, to -> graph.player.move(from, to) }
+    }
+    // Follow the real queue, except mid-drag.
+    LaunchedEffect(ui.queue) {
+        if (reorder.dragging == null) { rows.clear(); rows.addAll(ui.queue) }
+    }
+    var saving by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Up next · ${(ui.queue.size - ui.index - 1).coerceAtLeast(0)}", color = Color.White, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            TextButton(enabled = ui.queue.isNotEmpty(), onClick = { saving = true }) { Text("Save", color = Color.White.copy(alpha = .8f)) }
             TextButton(onClick = graph.player::clearUpcoming) { Text("Clear", color = Color.White.copy(alpha = .8f)) }
         }
         LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
-            itemsIndexed(ui.queue) { i, s ->
+            itemsIndexed(rows) { i, s ->
                 val current = i == ui.index
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
-                        .background(if (current) Color.White.copy(alpha = .12f) else Color.Transparent)
-                        .clickable { graph.player.skipTo(i) }.padding(6.dp),
+                    reorder.rowModifier(i).fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                        .background(if (current || reorder.dragging == i) Color.White.copy(alpha = .12f) else Color.Transparent)
+                        .clickable { graph.player.skipTo(i) }.padding(start = 6.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Artwork(s.image, size = 44.dp, shape = RoundedCornerShape(6.dp))
@@ -550,9 +561,15 @@ private fun QueuePanel(ui: PlayerUi) {
                             Icon(Icons.Rounded.Close, "Remove", tint = Color.White.copy(alpha = .7f))
                         }
                     }
+                    com.adabala.naada.ui.components.DragGrip(reorder, i, Color.White.copy(alpha = .6f))
                 }
             }
         }
+    }
+    if (saving) com.adabala.naada.ui.screens.NameDialog("Save queue as playlist", "Queue ${java.time.LocalDate.now()}", onDismiss = { saving = false }) { name ->
+        graph.library.createPlaylist(name, ui.queue.filter { !it.isPodcast })
+        saving = false
+        com.adabala.naada.ui.toast(context, "Saved “$name” to your library")
     }
 }
 

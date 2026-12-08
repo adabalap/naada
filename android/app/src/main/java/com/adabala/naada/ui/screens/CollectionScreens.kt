@@ -47,6 +47,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.RemoveCircleOutline
+import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material.icons.rounded.Sort
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -99,6 +112,8 @@ fun CollectionScaffold(
     mosaicImages: List<String>? = null,
     folderId: String? = null,
     beforeSongs: @Composable () -> Unit = {},
+    reordering: Boolean = false,
+    onReorder: ((from: Int, to: Int) -> Unit)? = null,
 ) {
     val graph = LocalGraph.current
     val nav = LocalNav.current
@@ -113,6 +128,17 @@ fun CollectionScaffold(
     val top = (art?.muted ?: MaterialTheme.colorScheme.primaryContainer).copy(alpha = .55f)
 
     val listState = rememberLazyListState()
+    // Multi-select: long-press a song, then tap others.
+    var selected by remember(songs) { mutableStateOf(setOf<String>()) }
+    val selecting = selected.isNotEmpty()
+    androidx.activity.compose.BackHandler(enabled = selecting) { selected = emptySet() }
+    fun toggle(id: String) { selected = if (id in selected) selected - id else selected + id }
+    // Drag-to-reorder (your own playlists).
+    val rows = remember { androidx.compose.runtime.mutableStateListOf<Song>() }
+    val reorder = remember(listState) {
+        com.adabala.naada.ui.components.ReorderState(rows, listState, firstIndex = 2) { from, to -> onReorder?.invoke(from, to) }
+    }
+    LaunchedEffect(songs) { if (reorder.dragging == null) { rows.clear(); rows.addAll(songs) } }
     Box(modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
@@ -154,6 +180,9 @@ fun CollectionScaffold(
                                 else { graph.player.download(songs); toast(context, "Downloading ${songs.size} songs") }
                             }
                         ) { Icon(if (allDownloaded) Icons.Rounded.DownloadDone else Icons.Rounded.Download, "Download all") }
+                        FilledTonalIconButton(enabled = songs.isNotEmpty(), onClick = {
+                            graph.player.addToQueue(songs); toast(context, "Added ${songs.size} to queue")
+                        }) { Icon(Icons.AutoMirrored.Rounded.QueueMusic, "Add all to queue") }
                         headerActions()
                         Spacer(Modifier.weight(1f))
                         FilledTonalIconButton(enabled = songs.isNotEmpty(), onClick = { graph.player.play(songs, shuffle = true) },
@@ -171,16 +200,36 @@ fun CollectionScaffold(
         }
         item { beforeSongs() }
         if (songs.isEmpty()) item { MessageBox(emptyTitle, emptyBody, icon = emptyIcon) }
-        itemsIndexed(songs) { i, s ->
+        if (reordering && onReorder != null) itemsIndexed(rows) { i, s ->
             SongRow(
-                s, onClick = { graph.player.play(songs, i) }, onMore = { actionFor = s },
-                playing = ui.song?.id == s.id, liked = lib.likes.any { it.id == s.id },
-                downloaded = downloads[s.id]?.done == true, index = if (numbered) i + 1 else null,
+                s, onClick = {}, onMore = {}, modifier = reorder.rowModifier(i)
+                    .background(if (reorder.dragging == i) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent),
+                trailing = { com.adabala.naada.ui.components.DragGrip(reorder, i, MaterialTheme.colorScheme.onSurfaceVariant) },
             )
+        } else itemsIndexed(songs) { i, s ->
+            val row: @Composable () -> Unit = {
+                SongRow(
+                    s,
+                    onClick = { if (selecting) toggle(s.id) else graph.player.play(songs, i) },
+                    onMore = { actionFor = s },
+                    onLongClick = { toggle(s.id) },
+                    playing = ui.song?.id == s.id, liked = lib.likes.any { it.id == s.id },
+                    downloaded = downloads[s.id]?.done == true, index = if (numbered) i + 1 else null,
+                    selected = if (selecting) s.id in selected else null,
+                )
+            }
+            if (selecting || s.isPodcast) row() else SwipeQueueRow(s, row)
         }
         item { footer() }
+        if (selecting) item { Spacer(Modifier.height(120.dp)) }
     }
-    ScrollToTopButton(listState)
+    if (!selecting) ScrollToTopButton(listState)
+    if (selecting) SelectionBar(
+        songs.filter { it.id in selected }, total = songs.size, userPlaylistId = userPlaylistId,
+        modifier = Modifier.align(Alignment.BottomCenter),
+        onSelectAll = { selected = songs.map { it.id }.toSet() },
+        onDone = { selected = emptySet() },
+    )
     }
 
     actionFor?.let { s -> SongActionsSheet(s, onDismiss = { actionFor = null }, fromUserPlaylist = userPlaylistId, fromFolder = folderId) }
@@ -357,6 +406,8 @@ fun UserPlaylistScreen(id: String) {
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var moving by remember { mutableStateOf(false) }
+    var reordering by remember { mutableStateOf(false) }
+    var sortMenu by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
     if (pl == null) {
@@ -368,13 +419,40 @@ fun UserPlaylistScreen(id: String) {
     CollectionScaffold(
         pl.name, "${pl.songs.size} songs", "", pl.songs, mosaic = true, userPlaylistId = id,
         emptyTitle = "Empty playlist", emptyBody = "Add songs from any song's ⋮ menu.",
+        reordering = reordering,
+        onReorder = { from, to -> graph.library.moveInPlaylist(id, from, to) },
         topActions = {
+            if (reordering) {
+                TextButton(onClick = { reordering = false }) { Text("Done") }
+            } else {
+            if (pl.songs.size > 1) {
+                IconButton(onClick = { reordering = true }) { Icon(Icons.Rounded.SwapVert, "Reorder songs") }
+                Box {
+                    IconButton(onClick = { sortMenu = true }) { Icon(Icons.Rounded.Sort, "Sort") }
+                    androidx.compose.material3.DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                        listOf<Pair<String, (List<Song>) -> List<Song>>>(
+                            "Title A–Z" to { l -> l.sortedBy { it.title.lowercase() } },
+                            "Artist A–Z" to { l -> l.sortedBy { it.artist.lowercase() } },
+                            "Album" to { l -> l.sortedBy { it.album.lowercase() } },
+                            "Reverse order" to { l -> l.reversed() },
+                            "Shuffle order" to { l -> l.shuffled() },
+                        ).forEach { (label, f) ->
+                            androidx.compose.material3.DropdownMenuItem(text = { Text(label) }, onClick = {
+                                sortMenu = false
+                                graph.library.setPlaylistSongs(id, f(pl.songs))
+                                toast(context, "Sorted: $label")
+                            })
+                        }
+                    }
+                }
+            }
             IconButton(onClick = { moving = true }) { Icon(Icons.Rounded.DriveFileMove, "Move to folder") }
             if (pl.songs.isEmpty()) IconButton(onClick = {
                 graph.library.convertPlaylistToFolder(id)?.let { fid -> nav.back(); nav.folder(fid) }
             }) { Icon(Icons.Rounded.CreateNewFolder, "Turn into a folder") }
             IconButton(onClick = { renaming = true }) { Icon(Icons.Rounded.Edit, "Rename") }
             IconButton(onClick = { deleting = true }) { Icon(Icons.Rounded.Delete, "Delete") }
+            }
         },
     )
     if (moving) MoveToFolderDialog("Move “${pl.name}” to…", onDismiss = { moving = false }) { fid ->
@@ -390,4 +468,94 @@ fun UserPlaylistScreen(id: String) {
         confirmButton = { TextButton(onClick = { deleting = false; graph.library.deletePlaylist(id); nav.back() }) { Text("Delete") } },
         dismissButton = { TextButton(onClick = { deleting = false }) { Text("Cancel") } },
     )
+}
+
+
+/** Swipe right → play next, swipe left → add to queue. The row springs back. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SwipeQueueRow(song: Song, content: @Composable () -> Unit) {
+    val graph = LocalGraph.current
+    val context = LocalContext.current
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val state = androidx.compose.material3.rememberSwipeToDismissBoxState(
+        confirmValueChange = { v ->
+            when (v) {
+                androidx.compose.material3.SwipeToDismissBoxValue.StartToEnd -> { graph.player.playNext(song); toast(context, "Playing next") }
+                androidx.compose.material3.SwipeToDismissBoxValue.EndToStart -> { graph.player.addToQueue(listOf(song)); toast(context, "Added to queue") }
+                else -> return@rememberSwipeToDismissBoxState false
+            }
+            haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+            false
+        },
+        positionalThreshold = { it * 0.3f },
+    )
+    androidx.compose.material3.SwipeToDismissBox(
+        state = state,
+        backgroundContent = {
+            val toRight = state.dismissDirection == androidx.compose.material3.SwipeToDismissBoxValue.StartToEnd
+            Row(
+                Modifier.fillMaxSize().background(MaterialTheme.colorScheme.primaryContainer).padding(horizontal = 24.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = if (toRight) Arrangement.Start else Arrangement.End,
+            ) {
+                Icon(if (toRight) Icons.Rounded.SkipNext else Icons.AutoMirrored.Rounded.QueueMusic, null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                Spacer(Modifier.width(8.dp))
+                Text(if (toRight) "Play next" else "Add to queue", color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    style = MaterialTheme.typography.labelLarge)
+            }
+        },
+    ) { Box(Modifier.background(MaterialTheme.colorScheme.background)) { content() } }
+}
+
+/** Actions for the songs you've selected. */
+@Composable
+private fun SelectionBar(
+    chosen: List<Song>, total: Int, userPlaylistId: String?, modifier: Modifier,
+    onSelectAll: () -> Unit, onDone: () -> Unit,
+) {
+    val graph = LocalGraph.current
+    val context = LocalContext.current
+    var pickPlaylist by remember { mutableStateOf(false) }
+    var sharing by remember { mutableStateOf(false) }
+    androidx.compose.material3.Surface(
+        modifier.fillMaxWidth().padding(10.dp), shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHighest, shadowElevation = 8.dp,
+    ) {
+        Column(Modifier.padding(vertical = 6.dp)) {
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("${chosen.size} selected", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                if (chosen.size < total) TextButton(onClick = onSelectAll) { Text("Select all") }
+                IconButton(onClick = onDone) { Icon(Icons.Rounded.Close, "Done") }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                BarAction(Icons.Rounded.PlayArrow, "Play") { graph.player.play(chosen); onDone() }
+                BarAction(Icons.AutoMirrored.Rounded.QueueMusic, "Queue") {
+                    graph.player.addToQueue(chosen); toast(context, "Added ${chosen.size} to queue"); onDone()
+                }
+                BarAction(Icons.AutoMirrored.Rounded.PlaylistAdd, "Playlist") { pickPlaylist = true }
+                BarAction(Icons.Rounded.Favorite, "Like") { graph.library.likeAll(chosen); toast(context, "Liked"); onDone() }
+                BarAction(Icons.Rounded.Download, "Save") {
+                    graph.player.download(chosen); toast(context, "Downloading ${chosen.size}"); onDone()
+                }
+                if (userPlaylistId != null) BarAction(Icons.Rounded.RemoveCircleOutline, "Remove") {
+                    graph.library.removeManyFromPlaylist(userPlaylistId, chosen.map { it.id }.toSet()); onDone()
+                } else BarAction(Icons.Rounded.Share, "Share") { sharing = true }
+            }
+        }
+    }
+    if (pickPlaylist) com.adabala.naada.ui.components.AddToPlaylistDialog(chosen) { pickPlaylist = false; onDone() }
+    if (sharing) ShareSheet("${chosen.size} songs from Naada", chosen, onDismiss = { sharing = false; onDone() })
+}
+
+@Composable
+private fun BarAction(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Column(
+        Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(icon, label)
+        Text(label, style = MaterialTheme.typography.labelSmall)
+    }
 }

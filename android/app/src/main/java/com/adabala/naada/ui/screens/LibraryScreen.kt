@@ -23,6 +23,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.CloudSync
@@ -82,10 +84,35 @@ fun LibraryScreen() {
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     var newMenu by remember { mutableStateOf(false) }
     var creatingFolder by remember { mutableStateOf(false) }
+    var actionFor by remember { mutableStateOf<com.adabala.naada.data.Song?>(null) }
     // Folders first, then playlists that aren't inside a folder.
     val inFolders = remember(lib.folders) { lib.folders.flatMap { it.playlistIds }.toSet() }
-    val topPlaylists = lib.playlists.filter { it.id !in inFolders }
-    val entries: List<LibItem> = lib.folders.map { LibItem.F(it) } + topPlaylists.map { LibItem.P(it) }
+    var sort by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("recent") }
+    var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var finding by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val q = query.trim().lowercase()
+    val topPlaylists = lib.playlists.filter { it.id !in inFolders }.let { ps ->
+        when (sort) {
+            "az" -> ps.sortedBy { it.name.lowercase() }
+            "size" -> ps.sortedByDescending { it.songs.size }
+            else -> ps
+        }
+    }
+    val folders = if (sort == "az") lib.folders.sortedBy { it.name.lowercase() } else lib.folders
+    val entries: List<LibItem> = (folders.map { LibItem.F(it) } + topPlaylists.map { LibItem.P(it) }).filter {
+        q.isEmpty() || when (it) {
+            is LibItem.F -> it.folder.name.lowercase().contains(q)
+            is LibItem.P -> it.playlist.name.lowercase().contains(q)
+        }
+    }
+    // "Find in your library": songs from liked, playlists, downloads and history.
+    val songMatches = remember(q, lib, downloads) {
+        if (q.length < 2) emptyList() else (lib.likes + lib.playlists.flatMap { it.songs } +
+            downloads.values.filter { it.done }.map { it.song } + lib.history.map { it.song })
+            .distinctBy { it.id }
+            .filter { s -> listOf(s.title, s.artist, s.album).any { it.lowercase().contains(q) } }
+            .take(40)
+    }
 
     PullToRefreshBox(
         isRefreshing = refreshing,
@@ -101,6 +128,9 @@ fun LibraryScreen() {
                         SyncState.Offline -> Icons.Rounded.CloudOff to "Offline — changes will sync later"
                         SyncState.Error -> Icons.Rounded.ErrorOutline to "Sync problem — check Settings"
                         SyncState.Idle -> Icons.Rounded.CloudDone to "Synced with your server"
+                    }
+                    IconButton(onClick = { finding = !finding; if (!finding) query = "" }) {
+                        Icon(androidx.compose.material.icons.Icons.Rounded.Search, "Find in your library")
                     }
                     IconButton(onClick = { graph.library.scheduleSync() }) {
                         Icon(icon, desc, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -120,7 +150,29 @@ fun LibraryScreen() {
                     }
                 }
             }
-            item {
+            if (finding) item {
+                OutlinedTextField(
+                    value = query, onValueChange = { query = it }, singleLine = true,
+                    placeholder = { Text("Songs, artists, playlists…") },
+                    leadingIcon = { Icon(androidx.compose.material.icons.Icons.Rounded.Search, null) },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(androidx.compose.material.icons.Icons.Rounded.Close, "Clear") }
+                    },
+                    shape = RoundedCornerShape(28.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
+            if (songMatches.isNotEmpty()) {
+                item {
+                    Text("Songs in your library", style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(start = 20.dp, top = 8.dp, bottom = 4.dp))
+                }
+                items(songMatches.size) { i ->
+                    val s = songMatches[i]
+                    com.adabala.naada.ui.components.SongRow(s, onClick = { graph.player.play(songMatches, i) }, onMore = { actionFor = s })
+                }
+            }
+            if (q.isEmpty()) item {
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     QuickTile("Liked", "${lib.likes.size} songs", Icons.Rounded.Favorite,
                         Brush.linearGradient(LocalNaadaStyle.current.hero.take(2).reversed()), Modifier.weight(1f), nav::liked)
@@ -128,7 +180,7 @@ fun LibraryScreen() {
                         Brush.linearGradient(listOf(Brand.Teal, Brand.Purple)), Modifier.weight(1f), nav::downloads)
                 }
             }
-            item {
+            if (q.isEmpty()) item {
                 Row(
                     Modifier.fillMaxWidth().clickable(onClick = nav::history).padding(horizontal = 20.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -147,13 +199,20 @@ fun LibraryScreen() {
                             if (grid) "Show as list" else "Show as tiles")
                     }
                 }
+                if (lib.folders.size + topPlaylists.size > 2) Row(
+                    Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf("recent" to "Recent", "az" to "A–Z", "size" to "Most songs").forEach { (key, label) ->
+                        androidx.compose.material3.FilterChip(selected = sort == key, onClick = { sort = key }, label = { Text(label) })
+                    }
+                }
                 if (lib.folders.isNotEmpty() && topPlaylists.isNotEmpty()) Text(
                     "Tip: long-press a playlist and drop it on a folder.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 20.dp)
                 )
             }
-            if (entries.isEmpty()) item {
+            if (entries.isEmpty() && q.isEmpty()) item {
                 Text(
                     "Create playlists and folders with +, or from any song's ⋮ menu. They sync to your server, so they're safe across phones.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -170,6 +229,7 @@ fun LibraryScreen() {
         ScrollToTopButton(listState, tab = "library")
     }
 
+    actionFor?.let { s -> com.adabala.naada.ui.components.SongActionsSheet(s, onDismiss = { actionFor = null }) }
     if (creatingFolder) {
         NameDialog("New folder", "", onDismiss = { creatingFolder = false }) { name ->
             graph.library.createFolder(name)

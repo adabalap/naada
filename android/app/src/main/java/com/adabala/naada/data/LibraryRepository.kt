@@ -123,6 +123,19 @@ class LibraryRepository(
         p.copy(songs = p.songs + songs.filter { it.id !in have }.map { it.forStorage() })
     }
 
+    fun moveInPlaylist(id: String, from: Int, to: Int) = updatePlaylist(id) { p ->
+        if (from !in p.songs.indices || to !in p.songs.indices) p
+        else p.copy(songs = p.songs.toMutableList().apply { add(to, removeAt(from)) })
+    }
+
+    fun setPlaylistSongs(id: String, songs: List<Song>) = updatePlaylist(id) { it.copy(songs = songs.map { s -> s.forStorage() }) }
+
+    fun removeManyFromPlaylist(id: String, songIds: Set<String>) =
+        updatePlaylist(id) { p -> p.copy(songs = p.songs.filter { it.id !in songIds }) }
+
+    /** Like every song in [songs] that isn't liked yet. */
+    fun likeAll(songs: List<Song>) { songs.filter { !isLiked(it.id) }.forEach { toggleLike(it) } }
+
     fun removeFromPlaylist(id: String, songId: String) =
         updatePlaylist(id) { p -> p.copy(songs = p.songs.filter { it.id != songId }) }
 

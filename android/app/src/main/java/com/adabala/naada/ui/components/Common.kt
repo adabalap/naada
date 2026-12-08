@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
@@ -150,11 +151,15 @@ fun SongRow(
     liked: Boolean = false,
     downloaded: Boolean = false,
     index: Int? = null,
+    selected: Boolean? = null,
+    onLongClick: (() -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     Row(
         modifier
             .fillMaxWidth()
-            .combinedClickable(onClick = onClick, onLongClick = onMore)
+            .background(if (selected == true) MaterialTheme.colorScheme.primary.copy(alpha = .14f) else Color.Transparent)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick ?: onMore)
             .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -168,7 +173,12 @@ fun SongRow(
         }
         Box {
             Artwork(song.image, size = 52.dp, shape = RoundedCornerShape(8.dp))
-            if (playing) {
+            if (selected == true) {
+                Box(
+                    Modifier.size(52.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = .75f)),
+                    contentAlignment = Alignment.Center
+                ) { Icon(Icons.Rounded.Check, "Selected", tint = MaterialTheme.colorScheme.onPrimary) }
+            } else if (playing) {
                 Box(
                     Modifier.size(52.dp).clip(RoundedCornerShape(8.dp)).background(Color.Black.copy(alpha = .45f)),
                     contentAlignment = Alignment.Center
@@ -200,8 +210,12 @@ fun SongRow(
                 )
             }
         }
-        IconButton(onClick = onMore) {
-            Icon(Icons.Rounded.MoreVert, "More", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        when {
+            trailing != null -> trailing()
+            selected != null -> Spacer(Modifier.width(12.dp))
+            else -> IconButton(onClick = onMore) {
+                Icon(Icons.Rounded.MoreVert, "More", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }
