@@ -678,7 +678,10 @@ def _fetch_song(song_id):
 
 
 def _resolve_song(song_id):
-    """Used by /api/v1/stream: the song dict, or None."""
+    """Used by /api/v1/stream: the song dict, or None.
+    "pod:" ids are podcast episodes (see pod.py); everything else is JioSaavn."""
+    if song_id.startswith("pod:"):
+        return lookup_episode(song_id)
     song, _err = _fetch_song(song_id)
     return song
 
@@ -1145,6 +1148,10 @@ def debug_decrypt():
 _start_time = time.time()
 
 # ── API v1 (native app contract) — must come after every /api/* route ──────
+# Podcasts first, so register_v1 also aliases them under /api/v1/pod/*.
+from pod import register_pod, lookup_episode
+register_pod(app, CONFIG, log)
+
 from api_v1 import register_v1, user_token_valid
 register_v1(app, BASE_DIR, _resolve_song,
             lambda: bool(CONFIG.get("gemini_api_key")))

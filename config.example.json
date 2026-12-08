@@ -1,3 +1,5 @@
 {
-  "gemini_api_key": "PASTE_YOUR_GEMINI_API_KEY_HERE"
+  "gemini_api_key": "PASTE_YOUR_GEMINI_API_KEY_HERE",
+  "podcastindex_key": "PASTE_YOUR_PODCASTINDEX_API_KEY_HERE",
+  "podcastindex_secret": "PASTE_YOUR_PODCASTINDEX_API_SECRET_HERE"
 }

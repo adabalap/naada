@@ -17,6 +17,9 @@ requests~=2.32
 # DES-ECB stream-URL decryption
 cryptography~=46.0
 
+# Podcast RSS feeds (pod.py) — pure Python, no compiled extensions
+feedparser~=6.0
+
 # ─────────────────────────────────────────────────────────────────────────
 # Production server (for a dedicated / always-on host — NOT needed on Termux,
 # where naada.sh runs Flask's built-in server). Gunicorn is the recommended

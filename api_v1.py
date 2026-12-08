@@ -558,7 +558,9 @@ def stream(song_id):
 
 # ── Library (always the signed-in person's) ─────────────────────────────────
 _SONG_KEYS = ("id", "title", "artist", "album", "album_id", "image", "duration",
-              "language", "year", "has_lyrics", "lyrics_id", "label", "explicit")
+              "language", "year", "has_lyrics", "lyrics_id", "label", "explicit",
+              # podcast episodes (ids start with "pod:")
+              "kind", "published", "show_id", "feed_id", "feed_url")
 
 
 def _clean_song(s):
@@ -566,6 +568,11 @@ def _clean_song(s):
         return None
     out = {k: s.get(k) for k in _SONG_KEYS if k in s}
     out["id"] = str(s["id"]).strip()
+    # Saavn stream URLs expire, so songs are stored without one. Podcast
+    # enclosures are stable, and keeping them lets a saved episode play even
+    # after the server restarts and forgets its episode index.
+    if out["id"].startswith("pod:") and str(s.get("url", "")).startswith("https://"):
+        out["url"] = s["url"]
     try:
         out["duration"] = int(out.get("duration") or 0)
     except (TypeError, ValueError):
