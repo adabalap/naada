@@ -38,6 +38,10 @@ data class Song(
     @SerialName("feed_url") val feedUrl: String = "",
     val playable: Boolean = true,
     val warning: String = "",
+    // Daily briefing bulletins
+    @SerialName("bitrate_kbps") val bitrateKbps: Int? = null,
+    val quality: String = "",
+    @SerialName("source_id") val sourceId: String = "",
 ) {
     val isPodcast: Boolean get() = id.startsWith("pod:")
 
@@ -70,6 +74,34 @@ data class PodShows(
     val shows: List<PodShow> = emptyList(),
     val source: String = "",
     val error: String = "",
+)
+
+@Serializable
+data class BriefingSource(
+    val id: String = "",
+    val name: String = "",
+    val publisher: String = "",
+    val scope: String = "",          // world | national | regional
+    val lang: String = "",
+    val cadence: String = "",
+    val status: String = "",         // ok | stale | unavailable
+    @SerialName("latest_at") val latestAt: Long = 0,
+    @SerialName("age_hours") val ageHours: Double = 0.0,
+    @SerialName("bitrate_kbps") val bitrateKbps: Int? = null,
+    val quality: String = "",
+    val reason: String = "",
+)
+
+@Serializable
+data class BriefingSources(val sources: List<BriefingSource> = emptyList(), val defaults: List<String> = emptyList())
+
+@Serializable data class BriefingSkip(val id: String = "", val name: String = "", val reason: String = "")
+
+@Serializable
+data class BriefingResponse(
+    val items: List<Song> = emptyList(),
+    val skipped: List<BriefingSkip> = emptyList(),
+    @SerialName("total_seconds") val totalSeconds: Int = 0,
 )
 
 @Serializable

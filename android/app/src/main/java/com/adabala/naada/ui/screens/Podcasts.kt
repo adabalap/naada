@@ -142,6 +142,7 @@ fun PodcastsScreen() {
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+            if (!searching) item { BriefingCard() }
             item {
                 OutlinedTextField(
                     value = query, onValueChange = { query = it },

@@ -77,8 +77,10 @@ class PlaybackService : MediaSessionService() {
         val prefs = app.graph.podcasts.prefs.value
         if (song.isPodcast) {
             if (player.playbackParameters.speed != prefs.speed) player.setPlaybackSpeed(prefs.speed)
-            player.pauseAtEndOfMediaItems = !prefs.autoNext
-            if (seekToResume) {
+            // A daily briefing flows bulletin → bulletin → music on its own.
+            val briefing = song.kind == "briefing"
+            player.pauseAtEndOfMediaItems = !briefing && !prefs.autoNext
+            if (seekToResume && !briefing) {
                 val resume = app.graph.podcasts.resumePosition(song.id)
                 if (resume > 0 && player.currentPosition < 2_000) player.seekTo(resume)
             }

@@ -1150,6 +1150,7 @@ _start_time = time.time()
 # ── API v1 (native app contract) — must come after every /api/* route ──────
 # Podcasts first, so register_v1 also aliases them under /api/v1/pod/*.
 from pod import register_pod, lookup_episode
+import briefing  # noqa: F401 — adds /api/pod/briefing routes (must precede register_pod)
 register_pod(app, CONFIG, log)
 
 from api_v1 import register_v1, user_token_valid

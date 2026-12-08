@@ -123,6 +123,7 @@ fun HomeScreen() {
                     }
                 }
             }
+            item { BriefingCard() }
             item { MoodCard(onSubmit = { nav.mood(it) }) }
 
             if (recent.isNotEmpty()) item {

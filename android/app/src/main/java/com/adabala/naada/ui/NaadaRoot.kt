@@ -70,6 +70,7 @@ import com.adabala.naada.ui.screens.AddProfileScreen
 import com.adabala.naada.ui.screens.AdminScreen
 import com.adabala.naada.ui.screens.TriviaScreen
 import com.adabala.naada.ui.screens.PodcastsScreen
+import com.adabala.naada.ui.screens.BriefingSetupScreen
 import com.adabala.naada.ui.screens.PodShowScreen
 import androidx.compose.material.icons.rounded.Podcasts
 import androidx.compose.material.icons.outlined.Podcasts
@@ -170,6 +171,7 @@ fun NaadaRoot(
                             composable("settings") { SettingsScreen() }
                             composable("trivia") { TriviaScreen() }
                             composable("podcasts") { PodcastsScreen() }
+                            composable("briefing") { BriefingSetupScreen() }
                             composable("podshow/{key}") { PodShowScreen(it.arg("key")) }
                             composable("shared/{id}") { SharedPlaylistScreen(it.arg("id")) }
                             composable("profiles") { ProfilesScreen() }

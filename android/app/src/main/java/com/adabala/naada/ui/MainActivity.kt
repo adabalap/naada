@@ -55,6 +55,7 @@ class Nav(private val nc: NavHostController) {
     fun shared(id: String) = go("shared/${Uri.encode(id)}")
     fun profiles() = go("profiles")
     fun podShow(key: String) = go("podshow/${Uri.encode(key)}")
+    fun briefing() = go("briefing")
     fun folder(id: String) = go("folder/${Uri.encode(id)}")
     fun addProfile() = go("addprofile")
     fun admin() = go("admin")

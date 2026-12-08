@@ -93,6 +93,9 @@ class NaadaApi(private val settings: SettingsStore, private val profiles: Profil
     suspend fun podEpisodes(feedId: String, feedUrl: String): PodEpisodes =
         get("pod/episodes", ser(), mapOf("feed_id" to feedId, "feed_url" to feedUrl))
 
+    suspend fun briefingSources(lang: String): BriefingSources = get("pod/briefing/sources", ser(), mapOf("lang" to lang))
+    suspend fun briefing(ids: List<String>): BriefingResponse = get("pod/briefing", ser(), mapOf("sources" to ids.joinToString(",")))
+
     suspend fun searchSongs(q: String): SongList = get("search", ser(), mapOf("q" to q))
     suspend fun searchAlbums(q: String): AlbumList = get("search/albums", ser(), mapOf("q" to q))
     suspend fun searchArtists(q: String): ArtistList = get("search/artists", ser(), mapOf("q" to q))

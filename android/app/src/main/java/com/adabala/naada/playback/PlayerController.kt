@@ -149,6 +149,13 @@ class PlayerController(
         play(queue, 0, startPositionMs = podcasts.resumePosition(episode.id))
     }
 
+    /** Today's bulletins back to back, then (optionally) your music. */
+    fun playBriefing(bulletins: List<Song>, thenMusic: List<Song>) {
+        val queue = bulletins.filter { it.playable }.map { it.copy(kind = "briefing") } + thenMusic
+        if (queue.isEmpty()) return
+        play(queue, 0)
+    }
+
     /** ⟲ 15 s / 30 s ⟳ for podcasts. */
     fun skipBy(deltaMs: Long) {
         val c = controller ?: return

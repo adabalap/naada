@@ -26,6 +26,8 @@ data class EpisodeProgress(
 data class PodcastPrefs(
     val speed: Float = 1f,            // podcasts only; music always plays at 1×
     val autoNext: Boolean = false,    // opt-in: carry on to the next episode
+    val briefing: Map<String, List<String>> = emptyMap(),   // profile → chosen news sources, in order
+    val briefingThenMusic: Boolean = true,
 )
 
 @Serializable
@@ -105,5 +107,9 @@ class PodcastProgress(context: Context) {
         _episodes.value.values.filter { !it.finished && it.positionMs > 5_000 }.sortedByDescending { it.updatedAt }
 
     fun setSpeed(speed: Float) = edit { it.copy(prefs = it.prefs.copy(speed = speed.coerceIn(0.75f, 2f))) }
+    fun setBriefing(profileKey: String, ids: List<String>) =
+        edit { it.copy(prefs = it.prefs.copy(briefing = it.prefs.briefing + (profileKey to ids))) }
+    fun setBriefingThenMusic(on: Boolean) = edit { it.copy(prefs = it.prefs.copy(briefingThenMusic = on)) }
+
     fun setAutoNext(on: Boolean) = edit { it.copy(prefs = it.prefs.copy(autoNext = on)) }
 }
