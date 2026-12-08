@@ -92,7 +92,7 @@ fun SongActionsSheet(
 
             Action(Icons.Rounded.SkipNext, "Play next") { close { graph.player.playNext(song); toast(context, "Playing next") } }
             Action(Icons.AutoMirrored.Rounded.QueueMusic, "Add to queue") { close { graph.player.addToQueue(listOf(song)); toast(context, "Added to queue") } }
-            Action(if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (liked) "Remove from Liked" else "Like") {
+            if (!song.isPodcast) Action(if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (liked) "Remove from Liked" else "Like") {
                 close { graph.library.toggleLike(song) }
             }
             Action(Icons.AutoMirrored.Rounded.PlaylistAdd, "Add to playlist") { pickPlaylist = true }
@@ -105,7 +105,7 @@ fun SongActionsSheet(
                 dl?.active == true -> Action(Icons.Rounded.Download, "Downloading… ${dl.percent.toInt().coerceAtLeast(0)}%") {}
                 else -> Action(Icons.Rounded.Download, "Download") { close { graph.player.download(listOf(song)); toast(context, "Downloading") } }
             }
-            Action(Icons.Rounded.Radio, "Start song radio") {
+            if (!song.isPodcast) Action(Icons.Rounded.Radio, "Start song radio") {
                 close {
                     graph.scope.launch {
                         val songs = runCatching { graph.api.radio(song.id, song.language.ifEmpty { "hindi" }).songs }.getOrDefault(emptyList())

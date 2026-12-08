@@ -19,6 +19,7 @@ import com.adabala.naada.playback.NaadaDownloadService
 import com.adabala.naada.playback.PlaybackGraph
 import com.adabala.naada.playback.PlayerController
 import com.adabala.naada.playback.QueueStore
+import com.adabala.naada.playback.PodcastProgress
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -35,7 +36,8 @@ class AppGraph(app: Application) {
     val library = LibraryRepository(app, api, scope, profiles.state.value.active)
     val playback = PlaybackGraph(app, api)
     val queueStore = QueueStore(app)
-    val player = PlayerController(app, scope, playback)
+    val podcasts = PodcastProgress(app)
+    val player = PlayerController(app, scope, playback, podcasts)
 
     /** Music language of whoever is listening (profile first, then this phone's default). */
     fun currentLang(): String =

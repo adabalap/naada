@@ -26,6 +26,8 @@ import com.adabala.naada.ui.MainActivity
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import android.os.Handler
+import android.os.Looper
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.distinctUntilChangedBy
@@ -45,6 +47,46 @@ class PlaybackService : MediaSessionService() {
     private val retried = HashSet<String>()
     private var lastRecordedId: String? = null
     private val scope = MainScope()
+    private val handler = Handler(Looper.getMainLooper())
+
+    /** While an episode plays, save where we are every 5 s (works with the app closed). */
+    private val progressTick = object : Runnable {
+        override fun run() {
+            saveEpisodeProgress()
+            if (player.isPlaying) handler.postDelayed(this, 5_000)
+        }
+    }
+
+    private fun saveEpisodeProgress() {
+        if (!::player.isInitialized) return
+        val song = player.currentMediaItem?.toSong() ?: return
+        if (song.isPodcast && player.duration > 0) {
+            app.graph.podcasts.update(song, player.currentPosition, player.duration)
+        }
+    }
+
+    /**
+     * Podcasts and music behave differently:
+     *  - episodes play at your podcast speed (0.75×–2×), music always at 1×
+     *  - an episode resumes where you left off
+     *  - an episode pauses when it ends instead of rolling into the next item,
+     *    unless "Auto-play next episode" is on
+     */
+    private fun applyItemPolicy(seekToResume: Boolean) {
+        val song = player.currentMediaItem?.toSong() ?: return
+        val prefs = app.graph.podcasts.prefs.value
+        if (song.isPodcast) {
+            if (player.playbackParameters.speed != prefs.speed) player.setPlaybackSpeed(prefs.speed)
+            player.pauseAtEndOfMediaItems = !prefs.autoNext
+            if (seekToResume) {
+                val resume = app.graph.podcasts.resumePosition(song.id)
+                if (resume > 0 && player.currentPosition < 2_000) player.seekTo(resume)
+            }
+        } else {
+            if (player.playbackParameters.speed != 1f) player.setPlaybackSpeed(1f)
+            player.pauseAtEndOfMediaItems = false
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -85,6 +127,11 @@ class PlaybackService : MediaSessionService() {
 
         restoreQueue()
 
+        // Changing podcast speed / auto-next in the app applies immediately.
+        scope.launch {
+            graph.podcasts.prefs.collect { applyItemPolicy(seekToResume = false) }
+        }
+
         // Liking from the app updates the heart in the notification too.
         scope.launch {
             graph.library.library.distinctUntilChangedBy { lib -> lib.likes.map { it.id } }
@@ -101,6 +148,8 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        handler.removeCallbacks(progressTick)
+        saveEpisodeProgress()
         scope.cancel()
         saveQueue()
         session?.run {
@@ -196,8 +245,20 @@ class PlaybackService : MediaSessionService() {
 
     private inner class PlayerEvents : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            applyItemPolicy(seekToResume = true)
             updateLikeButton()
             saveQueue()
+        }
+
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo,
+            newPosition: Player.PositionInfo,
+            reason: Int
+        ) {
+            // An episode that rolled over to the next item (auto-next on) was finished.
+            if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION) {
+                oldPosition.mediaItem?.toSong()?.takeIf { it.isPodcast }?.let { app.graph.podcasts.markFinished(it, true) }
+            }
         }
 
         override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
@@ -205,13 +266,17 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            handler.removeCallbacks(progressTick)
             if (isPlaying) {
                 val item = player.currentMediaItem ?: return
                 if (item.mediaId != lastRecordedId) {
                     lastRecordedId = item.mediaId
-                    item.toSong()?.let { app.graph.library.recordPlay(it) }
+                    // Listening history is for music; episodes have their own progress.
+                    item.toSong()?.takeIf { !it.isPodcast }?.let { app.graph.library.recordPlay(it) }
                 }
+                if (item.mediaId.startsWith("pod:")) handler.postDelayed(progressTick, 5_000)
             } else {
+                saveEpisodeProgress()
                 saveQueue()
             }
         }
@@ -219,6 +284,9 @@ class PlaybackService : MediaSessionService() {
         override fun onPlaybackStateChanged(playbackState: Int) {
             if (playbackState == Player.STATE_READY) {
                 player.currentMediaItem?.mediaId?.let { retried.remove(it) }
+            }
+            if (playbackState == Player.STATE_ENDED) {
+                player.currentMediaItem?.toSong()?.takeIf { it.isPodcast }?.let { app.graph.podcasts.markFinished(it, true) }
             }
         }
 

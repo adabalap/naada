@@ -1,0 +1,109 @@
+package com.adabala.naada.playback
+
+import android.content.Context
+import com.adabala.naada.data.NaadaJson
+import com.adabala.naada.data.Song
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.Serializable
+import java.io.File
+
+/** Where you are in one episode. */
+@Serializable
+data class EpisodeProgress(
+    val song: Song,
+    val positionMs: Long = 0,
+    val durationMs: Long = 0,
+    val finished: Boolean = false,
+    val updatedAt: Long = 0,
+) {
+    val fraction: Float get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+    val remainingMs: Long get() = (durationMs - positionMs).coerceAtLeast(0)
+}
+
+@Serializable
+data class PodcastPrefs(
+    val speed: Float = 1f,            // podcasts only; music always plays at 1×
+    val autoNext: Boolean = false,    // opt-in: carry on to the next episode
+)
+
+@Serializable
+private data class PodcastState(
+    val episodes: Map<String, EpisodeProgress> = emptyMap(),
+    val prefs: PodcastPrefs = PodcastPrefs(),
+)
+
+/**
+ * Per-episode resume positions and podcast preferences, kept on this phone.
+ * Written by the playback service (so it works with the app closed) and read
+ * by the UI.
+ */
+class PodcastProgress(context: Context) {
+    private val file = File(context.filesDir, "podcasts.json")
+    private val lock = Any()
+    private var state = load()
+
+    private val _episodes = MutableStateFlow(state.episodes)
+    val episodes: StateFlow<Map<String, EpisodeProgress>> = _episodes.asStateFlow()
+    private val _prefs = MutableStateFlow(state.prefs)
+    val prefs: StateFlow<PodcastPrefs> = _prefs.asStateFlow()
+
+    private fun load(): PodcastState = runCatching {
+        if (file.exists()) NaadaJson.decodeFromString(PodcastState.serializer(), file.readText()) else PodcastState()
+    }.getOrElse { PodcastState() }
+
+    private fun save() {
+        runCatching {
+            val tmp = File(file.parentFile, "podcasts.json.tmp")
+            tmp.writeText(NaadaJson.encodeToString(PodcastState.serializer(), state))
+            tmp.renameTo(file)
+        }
+    }
+
+    private fun edit(f: (PodcastState) -> PodcastState) = synchronized(lock) {
+        state = f(state)
+        // Keep the 300 most recent episodes.
+        if (state.episodes.size > 300) {
+            state = state.copy(episodes = state.episodes.values.sortedByDescending { it.updatedAt }
+                .take(300).associateBy { it.song.id })
+        }
+        save()
+        _episodes.value = state.episodes
+        _prefs.value = state.prefs
+    }
+
+    fun get(id: String): EpisodeProgress? = _episodes.value[id]
+
+    /** Where to start this episode: the saved spot, or 0 if finished/never played. */
+    fun resumePosition(id: String): Long {
+        val p = get(id) ?: return 0
+        return if (p.finished || p.positionMs < 5_000) 0 else (p.positionMs - 3_000).coerceAtLeast(0)  // a little context
+    }
+
+    fun update(song: Song, positionMs: Long, durationMs: Long) {
+        if (!song.isPodcast || durationMs <= 0) return
+        // Within the last 30 s (or 98%) counts as finished.
+        val finished = positionMs >= durationMs - 30_000 || positionMs >= durationMs * 0.98
+        edit { s ->
+            s.copy(episodes = s.episodes + (song.id to EpisodeProgress(
+                song.forStorage(), positionMs.coerceAtLeast(0), durationMs, finished, System.currentTimeMillis()
+            )))
+        }
+    }
+
+    fun markFinished(song: Song, finished: Boolean) = edit { s ->
+        val cur = s.episodes[song.id]
+        val dur = cur?.durationMs ?: song.duration * 1000L
+        s.copy(episodes = s.episodes + (song.id to EpisodeProgress(
+            song.forStorage(), if (finished) dur else 0, dur, finished, System.currentTimeMillis()
+        )))
+    }
+
+    /** Episodes you've started but not finished, most recent first. */
+    fun inProgress(): List<EpisodeProgress> =
+        _episodes.value.values.filter { !it.finished && it.positionMs > 5_000 }.sortedByDescending { it.updatedAt }
+
+    fun setSpeed(speed: Float) = edit { it.copy(prefs = it.prefs.copy(speed = speed.coerceIn(0.75f, 2f))) }
+    fun setAutoNext(on: Boolean) = edit { it.copy(prefs = it.prefs.copy(autoNext = on)) }
+}

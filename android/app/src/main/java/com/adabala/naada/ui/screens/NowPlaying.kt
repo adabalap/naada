@@ -56,6 +56,10 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.Replay10
+import androidx.compose.material.icons.rounded.Forward30
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.automirrored.rounded.Notes
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.AlertDialog
@@ -161,7 +165,7 @@ fun NowPlayingScreen(onClose: () -> Unit) {
                     AnimatedContent(panel, transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(180)) }, label = "panel") { p ->
                         when (p) {
                             Panel.Art -> ArtPanel(song, ui)
-                            Panel.Lyrics -> LyricsPanel(song, ui.positionMs)
+                            Panel.Lyrics -> if (song.isPodcast) NotesPanel(song) else LyricsPanel(song, ui.positionMs)
                             Panel.Story -> StoryPanel(song)
                             Panel.Queue -> QueuePanel(ui)
                         }
@@ -178,7 +182,7 @@ fun NowPlayingScreen(onClose: () -> Unit) {
                     }
                     val heartScale by animateFloatAsState(if (liked) 1.15f else 1f, spring(dampingRatio = .35f), label = "heart")
                     val haptics = LocalHapticFeedback.current
-                    IconButton(onClick = { graph.library.toggleLike(song); haptics.performHapticFeedback(HapticFeedbackType.LongPress) }) {
+                    if (!song.isPodcast) IconButton(onClick = { graph.library.toggleLike(song); haptics.performHapticFeedback(HapticFeedbackType.LongPress) }) {
                         Icon(if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "Like",
                             tint = if (liked) Brand.Rose else Color.White, modifier = Modifier.size(28.dp).scale(heartScale))
                     }
@@ -188,7 +192,10 @@ fun NowPlayingScreen(onClose: () -> Unit) {
 
                 // Transport
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = graph.player::toggleShuffle) {
+                    // Episodes: jump back 10 s / ahead 30 s instead of shuffle / repeat.
+                    if (song.isPodcast) IconButton(onClick = { graph.player.skipBy(-10_000) }) {
+                        Icon(Icons.Rounded.Replay10, "Back 10 seconds", tint = Color.White, modifier = Modifier.size(30.dp))
+                    } else IconButton(onClick = graph.player::toggleShuffle) {
                         Icon(Icons.Rounded.Shuffle, "Shuffle", tint = if (ui.shuffle) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = .7f))
                     }
                     IconButton(onClick = graph.player::previous, modifier = Modifier.size(56.dp)) {
@@ -204,7 +211,9 @@ fun NowPlayingScreen(onClose: () -> Unit) {
                     IconButton(onClick = graph.player::next, modifier = Modifier.size(56.dp)) {
                         Icon(Icons.Rounded.SkipNext, "Next", tint = Color.White, modifier = Modifier.size(40.dp))
                     }
-                    IconButton(onClick = graph.player::cycleRepeat) {
+                    if (song.isPodcast) IconButton(onClick = { graph.player.skipBy(30_000) }) {
+                        Icon(Icons.Rounded.Forward30, "Ahead 30 seconds", tint = Color.White, modifier = Modifier.size(30.dp))
+                    } else IconButton(onClick = graph.player::cycleRepeat) {
                         Icon(
                             if (ui.repeatMode == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, "Repeat",
                             tint = if (ui.repeatMode != Player.REPEAT_MODE_OFF) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = .7f)
@@ -214,8 +223,13 @@ fun NowPlayingScreen(onClose: () -> Unit) {
 
                 // Panels + tools
                 Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    PanelButton(Icons.Rounded.Lyrics, "Lyrics", panel == Panel.Lyrics) { panel = if (panel == Panel.Lyrics) Panel.Art else Panel.Lyrics }
-                    PanelButton(Icons.Rounded.AutoAwesome, "Story", panel == Panel.Story) { panel = if (panel == Panel.Story) Panel.Art else Panel.Story }
+                    if (song.isPodcast) {
+                        PanelButton(Icons.AutoMirrored.Rounded.Notes, "Notes", panel == Panel.Lyrics) { panel = if (panel == Panel.Lyrics) Panel.Art else Panel.Lyrics }
+                        SpeedButton(ui.speed) { graph.player.setPodcastSpeed(it) }
+                    } else {
+                        PanelButton(Icons.Rounded.Lyrics, "Lyrics", panel == Panel.Lyrics) { panel = if (panel == Panel.Lyrics) Panel.Art else Panel.Lyrics }
+                        PanelButton(Icons.Rounded.AutoAwesome, "Story", panel == Panel.Story) { panel = if (panel == Panel.Story) Panel.Art else Panel.Story }
+                    }
                     PanelButton(Icons.AutoMirrored.Rounded.QueueMusic, "Queue", panel == Panel.Queue) { panel = if (panel == Panel.Queue) Panel.Art else Panel.Queue }
                     PanelButton(if (sleep != null) Icons.Rounded.Bedtime else Icons.Rounded.BedtimeOff, sleepLabel(sleep), sleep != null) { showSleep = true }
                     PanelButton(if (dl?.done == true) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
@@ -302,6 +316,41 @@ private fun SeekBar(ui: PlayerUi, onSeek: (Long) -> Unit) {
             Spacer(Modifier.weight(1f))
             Text(if (ui.durationMs > 0) formatTime(ui.durationMs) else "--:--", color = Color.White.copy(alpha = .7f), fontSize = 12.sp)
         }
+    }
+}
+
+// ── Podcast extras ──────────────────────────────────────────────────────────
+
+private val SPEEDS = listOf(0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
+
+private fun speedLabel(x: Float) = (if (x % 1f == 0f) "${x.toInt()}" else "$x".trimEnd('0')) + "×"
+
+/** Playback speed for episodes (music always stays at 1×). */
+@Composable
+private fun SpeedButton(current: Float, onPick: (Float) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        PanelButton(Icons.Rounded.Speed, speedLabel(current), current != 1f) { open = true }
+        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            SPEEDS.forEach { x ->
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(speedLabel(x), fontWeight = if (x == current) FontWeight.Bold else null) },
+                    onClick = { open = false; onPick(x) })
+            }
+        }
+    }
+}
+
+/** Show notes for the playing episode. */
+@Composable
+private fun NotesPanel(song: Song) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 16.dp)) {
+        Text(song.album, color = Color.White.copy(alpha = .6f), style = MaterialTheme.typography.labelLarge)
+        Spacer(Modifier.height(6.dp))
+        Text(song.title, color = Color.White, style = MaterialTheme.typography.titleLarge)
+        Spacer(Modifier.height(12.dp))
+        Text(song.description.ifBlank { "No show notes for this episode." },
+            color = Color.White.copy(alpha = .85f), fontSize = 16.sp, lineHeight = 24.sp)
     }
 }
 

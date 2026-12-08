@@ -69,6 +69,10 @@ import com.adabala.naada.ui.screens.FolderScreen
 import com.adabala.naada.ui.screens.AddProfileScreen
 import com.adabala.naada.ui.screens.AdminScreen
 import com.adabala.naada.ui.screens.TriviaScreen
+import com.adabala.naada.ui.screens.PodcastsScreen
+import com.adabala.naada.ui.screens.PodShowScreen
+import androidx.compose.material.icons.rounded.Podcasts
+import androidx.compose.material.icons.outlined.Podcasts
 import com.adabala.naada.ui.screens.NewReleasesScreen
 import com.adabala.naada.ui.screens.FeaturedPlaylistsScreen
 import com.adabala.naada.ui.components.LocalTabReselect
@@ -82,6 +86,7 @@ private data class Tab(val route: String, val label: String, val icon: ImageVect
 private val tabs = listOf(
     Tab("home", "Home", Icons.Outlined.Home, Icons.Rounded.Home),
     Tab("search", "Search", Icons.Outlined.Search, Icons.Rounded.Search),
+    Tab("podcasts", "Podcasts", Icons.Outlined.Podcasts, Icons.Rounded.Podcasts),
     Tab("trivia", "Trivia", Icons.Outlined.Lightbulb, Icons.Rounded.Lightbulb),
     Tab("library", "Library", Icons.Outlined.LibraryMusic, Icons.Rounded.LibraryMusic),
 )
@@ -164,6 +169,8 @@ fun NaadaRoot(
                             composable("downloads") { DownloadsScreen() }
                             composable("settings") { SettingsScreen() }
                             composable("trivia") { TriviaScreen() }
+                            composable("podcasts") { PodcastsScreen() }
+                            composable("podshow/{key}") { PodShowScreen(it.arg("key")) }
                             composable("shared/{id}") { SharedPlaylistScreen(it.arg("id")) }
                             composable("profiles") { ProfilesScreen() }
                             composable("folder/{id}") { FolderScreen(it.arg("id")) }
@@ -206,7 +213,7 @@ fun NaadaRoot(
                                     }
                                 },
                                 icon = { Icon(if (selected) tab.selectedIcon else tab.icon, tab.label) },
-                                label = { Text(tab.label) },
+                                label = { Text(tab.label, maxLines = 1, softWrap = false) },
                             )
                         }
                     }

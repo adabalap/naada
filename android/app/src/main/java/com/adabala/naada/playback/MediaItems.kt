@@ -26,7 +26,7 @@ fun Song.toMediaItem(): MediaItem {
         .setArtworkUri(image.takeIf { it.isNotEmpty() }?.let { Uri.parse(it.replace("http://", "https://")) })
         .setIsPlayable(true)
         .setIsBrowsable(false)
-        .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
+        .setMediaType(if (isPodcast) MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE else MediaMetadata.MEDIA_TYPE_MUSIC)
         .setExtras(extras)
         .build()
     return MediaItem.Builder()

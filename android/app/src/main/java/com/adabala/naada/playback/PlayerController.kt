@@ -51,6 +51,7 @@ class PlayerController(
     private val context: Context,
     private val scope: CoroutineScope,
     private val graph: PlaybackGraph,
+    private val podcasts: PodcastProgress,
 ) {
     private var controller: MediaController? = null
     private val _ui = MutableStateFlow(PlayerUi())
@@ -118,15 +119,47 @@ class PlayerController(
     }
 
     // ── Commands ───────────────────────────────────────────────────────────
-    fun play(songs: List<Song>, startIndex: Int = 0, shuffle: Boolean = false) {
+    fun play(songs: List<Song>, startIndex: Int = 0, shuffle: Boolean = false, startPositionMs: Long = 0L) {
         val c = controller ?: return
         if (songs.isEmpty()) return
         songs.forEach { graph.resolver.prime(it) }
-        val start = if (shuffle) songs.indices.random() else startIndex.coerceIn(0, songs.lastIndex)
-        c.shuffleModeEnabled = shuffle
-        c.setMediaItems(songs.map { it.toMediaItem() }, start, 0L)
+        // Episodes are never shuffled.
+        val canShuffle = shuffle && songs.none { it.isPodcast }
+        val start = if (canShuffle) songs.indices.random() else startIndex.coerceIn(0, songs.lastIndex)
+        c.shuffleModeEnabled = canShuffle
+        // Metadata travels inside each MediaItem, so the notification / lock
+        // screen show the right episode before playback starts.
+        c.setMediaItems(songs.map { it.toMediaItem() }, start, startPositionMs)
         c.prepare()
         c.play()
+    }
+
+    /**
+     * Play one episode from where you left off. Normally the queue is just
+     * this episode (episodes are long — no surprise auto-advance). With
+     * "Auto-play next episode" on, the newer episodes follow in order.
+     */
+    fun playEpisode(episode: Song, showEpisodes: List<Song>) {
+        if (!episode.playable) return
+        val queue = if (podcasts.prefs.value.autoNext) {
+            val idx = showEpisodes.indexOfFirst { it.id == episode.id }
+            // Lists are newest-first, so "next" is the one above.
+            if (idx >= 0) showEpisodes.subList(0, idx + 1).reversed().filter { it.playable } else listOf(episode)
+        } else listOf(episode)
+        play(queue, 0, startPositionMs = podcasts.resumePosition(episode.id))
+    }
+
+    /** ⟲ 15 s / 30 s ⟳ for podcasts. */
+    fun skipBy(deltaMs: Long) {
+        val c = controller ?: return
+        val dur = c.duration.takeIf { it > 0 } ?: Long.MAX_VALUE
+        seekTo((c.currentPosition + deltaMs).coerceIn(0, dur))
+    }
+
+    fun setPodcastSpeed(speed: Float) {
+        podcasts.setSpeed(speed)
+        val c = controller ?: return
+        if (c.currentMediaItem?.mediaId?.startsWith("pod:") == true) c.playbackParameters = PlaybackParameters(speed.coerceIn(0.75f, 2f))
     }
 
     fun playNext(song: Song) {
@@ -199,7 +232,11 @@ class PlayerController(
         c.prepare()
     }
 
-    fun toggleShuffle() { controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled } }
+    fun toggleShuffle() {
+        val c = controller ?: return
+        if (c.currentMediaItem?.mediaId?.startsWith("pod:") == true) return   // never shuffle episodes
+        c.shuffleModeEnabled = !c.shuffleModeEnabled
+    }
 
     fun cycleRepeat() {
         val c = controller ?: return
@@ -252,7 +289,8 @@ class PlayerController(
 
     // ── Downloads ──────────────────────────────────────────────────────────
     fun download(songs: List<Song>) {
-        songs.forEach { s ->
+        songs.forEach { graph.resolver.prime(it) }      // episodes carry their own (stable) URL
+        songs.filter { it.playable }.forEach { s ->
             DownloadService.sendAddDownload(context, NaadaDownloadService::class.java, graph.requestFor(s), false)
         }
     }

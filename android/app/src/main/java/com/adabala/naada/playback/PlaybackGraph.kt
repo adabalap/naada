@@ -49,7 +49,9 @@ class StreamResolver(private val api: NaadaApi) : ResolvingDataSource.Resolver {
         if (uri.scheme != NAADA_SCHEME) return dataSpec
         val id = uri.lastPathSegment ?: throw IOException("Bad song uri $uri")
         val hit = cache[id]
-        val url = if (hit != null && System.currentTimeMillis() - hit.at < TTL_MS) {
+        // Podcast enclosures don't expire; Saavn URLs do.
+        val fresh = hit != null && (id.startsWith("pod:") || System.currentTimeMillis() - hit.at < TTL_MS)
+        val url = if (hit != null && fresh) {
             hit.url
         } else {
             val fresh = api.streamUrlBlocking(id).replace("http://", "https://")

@@ -29,10 +29,55 @@ data class Song(
     @SerialName("lyrics_id") val lyricsId: String = "",
     val label: String = "",
     val explicit: Boolean = false,
+    // Podcast episodes (ids start with "pod:") — see pod.py on the server.
+    val kind: String = "",
+    val published: Long = 0,
+    val description: String = "",
+    @SerialName("show_id") val showId: String = "",
+    @SerialName("feed_id") val feedId: String = "",
+    @SerialName("feed_url") val feedUrl: String = "",
+    val playable: Boolean = true,
+    val warning: String = "",
 ) {
-    /** Library copies never carry the expiring stream URL. */
-    fun forStorage(): Song = copy(url = "")
+    val isPodcast: Boolean get() = id.startsWith("pod:")
+
+    /**
+     * Library copies never carry an expiring Saavn stream URL. Podcast
+     * enclosures don't expire, so episodes keep theirs (and stay playable
+     * even if the server has forgotten the episode).
+     */
+    fun forStorage(): Song = if (isPodcast) copy(description = description.take(300)) else copy(url = "")
 }
+
+/** A podcast show from search, trending or a pasted feed. */
+@Serializable
+data class PodShow(
+    val id: String = "",
+    val title: String = "",
+    val author: String = "",
+    val image: String = "",
+    val language: String = "",
+    val description: String = "",
+    @SerialName("episode_count") val episodeCount: Int = 0,
+    val categories: List<String> = emptyList(),
+    @SerialName("feed_id") val feedId: String = "",
+    @SerialName("feed_url") val feedUrl: String = "",
+    val source: String = "",
+)
+
+@Serializable
+data class PodShows(
+    val shows: List<PodShow> = emptyList(),
+    val source: String = "",
+    val error: String = "",
+)
+
+@Serializable
+data class PodEpisodes(
+    val show: PodShow? = null,
+    val episodes: List<Song> = emptyList(),
+    val unplayable: Int = 0,
+)
 
 @Serializable
 data class Album(

@@ -87,6 +87,12 @@ class NaadaApi(private val settings: SettingsStore, private val profiles: Profil
     suspend fun trending(lang: String): SongList = get("trending/$lang", ser())
     suspend fun newReleases(lang: String): AlbumList = get("new-releases", ser(), mapOf("lang" to lang))
     suspend fun featured(lang: String): PlaylistList = get("featured", ser(), mapOf("lang" to lang))
+    // ── Podcasts (pod.py) ──────────────────────────────────────────────────
+    suspend fun podSearch(q: String, lang: String): PodShows = get("pod/search", ser(), mapOf("q" to q, "lang" to lang))
+    suspend fun podTrending(lang: String): PodShows = get("pod/trending", ser(), mapOf("lang" to lang))
+    suspend fun podEpisodes(feedId: String, feedUrl: String): PodEpisodes =
+        get("pod/episodes", ser(), mapOf("feed_id" to feedId, "feed_url" to feedUrl))
+
     suspend fun searchSongs(q: String): SongList = get("search", ser(), mapOf("q" to q))
     suspend fun searchAlbums(q: String): AlbumList = get("search/albums", ser(), mapOf("q" to q))
     suspend fun searchArtists(q: String): ArtistList = get("search/artists", ser(), mapOf("q" to q))
