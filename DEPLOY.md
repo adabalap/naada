@@ -197,3 +197,16 @@ Check what's live right now:
 Each source shows `status` (ok / stale / unavailable), its age and measured bitrate.
 All India Radio has no RSS; its bulletin pages are parsed (briefing.py). If AIR
 changes its site those sources show "unavailable" until the parser is updated.
+
+## v49–v50 — updates, stats, lyric meanings, Listen together
+
+    cd ~/naada && git pull && sudo systemctl restart naada
+
+- `GET /api/v1/app/latest` reads the newest GitHub release of `NAADA_RELEASE_REPO`
+  (default `adabalap/naada`) so the app can offer updates. Cached 15 minutes.
+- `GET /api/v1/library/stats?month=YYYY-MM` powers "Your month in music".
+- `POST /api/v1/ai/lyrics_meaning` needs the Gemini key; it counts toward each
+  person's daily AI allowance.
+- Listen together: `/api/v1/listen…` plus a public landing page at `/listen/<code>`.
+  State lives in SQLite (new tables are created automatically), so it works with
+  several gunicorn workers. Only people signed in to your server can join.
