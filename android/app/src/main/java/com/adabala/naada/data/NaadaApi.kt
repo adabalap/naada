@@ -93,6 +93,17 @@ class NaadaApi(private val settings: SettingsStore, private val profiles: Profil
     suspend fun podEpisodes(feedId: String, feedUrl: String): PodEpisodes =
         get("pod/episodes", ser(), mapOf("feed_id" to feedId, "feed_url" to feedUrl))
 
+    suspend fun appLatest(): AppRelease = get("app/latest", ser())
+    suspend fun monthStats(month: String): MonthStats = get("library/stats", ser(), mapOf("month" to month))
+
+    suspend fun lyricsMeaning(song: Song, lines: List<String>): Meanings {
+        val body = buildJsonObject {
+            put("song_id", song.id); put("title", song.title); put("artist", song.artist)
+            put("lines", kotlinx.serialization.json.JsonArray(lines.map { kotlinx.serialization.json.JsonPrimitive(it) }))
+        }
+        return send("ai/lyrics_meaning", "POST", body.toString(), ser())
+    }
+
     suspend fun briefingSources(lang: String): BriefingSources = get("pod/briefing/sources", ser(), mapOf("lang" to lang))
     suspend fun briefing(ids: List<String>): BriefingResponse = get("pod/briefing", ser(), mapOf("sources" to ids.joinToString(",")))
 

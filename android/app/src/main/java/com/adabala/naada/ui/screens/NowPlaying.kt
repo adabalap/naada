@@ -371,46 +371,97 @@ private fun parseLrc(lrc: String): List<LrcLine> = lrc.lines().flatMap { line ->
     }
 }.sortedBy { it.timeMs }
 
+/** Romanises Telugu, Hindi, Tamil… lyrics on the phone (ICU, Android 10+). */
+private object Romanizer {
+    private val t: android.icu.text.Transliterator? by lazy {
+        if (android.os.Build.VERSION.SDK_INT >= 29)
+            runCatching { android.icu.text.Transliterator.getInstance("Any-Latin; Latin-ASCII") }.getOrNull()
+        else null
+    }
+    val available get() = t != null
+    fun apply(s: String): String = t?.let { tr -> runCatching { tr.transliterate(s) }.getOrDefault(s) } ?: s
+}
+
+private fun isLatin(s: String) = s.all { it.code < 0x0250 }
+
 @Composable
 private fun LyricsPanel(song: Song, positionMs: Long) {
     val graph = LocalGraph.current
     val l = rememberLoader(song.id) { graph.api.lyrics(song) }
+    var roman by remember { mutableStateOf(false) }
+    var showMeaning by remember { mutableStateOf(false) }
+    var meanings by remember(song.id) { mutableStateOf<List<String>?>(null) }
+    var meaningNote by remember(song.id) { mutableStateOf<String?>(null) }
     when (val s = l.state) {
         is Load.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Color.White) }
         is Load.Failed -> CenterNote("Lyrics unavailable right now")
         is Load.Ready -> {
             val synced = remember(s.value.synced) { parseLrc(s.value.synced) }
-            when {
-                synced.isNotEmpty() -> SyncedLyrics(synced, positionMs) { graph.player.seekTo(it) }
-                s.value.lyrics.isNotBlank() -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 16.dp)) {
-                    Text(s.value.lyrics, color = Color.White, fontSize = 20.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold)
-                    if (s.value.copyright.isNotBlank()) Text(s.value.copyright, color = Color.White.copy(alpha = .5f), fontSize = 11.sp, modifier = Modifier.padding(top = 16.dp))
+            val plain = remember(s.value.lyrics) {
+                s.value.lyrics.lines().map { it.trim() }.filter { it.isNotEmpty() }.map { LrcLine(-1, it) }
+            }
+            val lines = synced.ifEmpty { plain }
+            if (lines.isEmpty()) { CenterNote("No lyrics found for this song"); return }
+            val nonLatin = remember(lines) { !lines.all { isLatin(it.text) } }
+            LaunchedEffect(showMeaning) {
+                if (showMeaning && meanings == null) {
+                    val r = runCatching { graph.api.lyricsMeaning(song, lines.map { it.text }) }.getOrNull()
+                    when {
+                        r == null -> meaningNote = "Couldn't reach the server"
+                        r.error == "ai_disabled" -> meaningNote = "Meanings need a Gemini key on your server"
+                        r.error == "daily_limit" -> meaningNote = "Today's AI allowance is used up"
+                        r.meanings.none { it.isNotBlank() } -> meaningNote = "No meaning available right now"
+                        else -> meanings = r.meanings
+                    }
                 }
-                else -> CenterNote("No lyrics found for this song")
+            }
+            Column(Modifier.fillMaxSize()) {
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (nonLatin && Romanizer.available) LyricChip(if (roman) "Original script" else "Read in English letters", roman) { roman = !roman }
+                    LyricChip(if (showMeaning) "Hide meaning" else "Meaning in English", showMeaning) { showMeaning = !showMeaning }
+                }
+                if (showMeaning && meanings == null) Text(meaningNote ?: "Translating…", color = Color.White.copy(alpha = .6f),
+                    fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                val display = remember(lines, roman) { if (roman) lines.map { it.copy(text = Romanizer.apply(it.text)) } else lines }
+                LyricLines(display, if (synced.isNotEmpty()) positionMs else null, if (showMeaning) meanings else null) { graph.player.seekTo(it) }
+                if (synced.isEmpty() && s.value.copyright.isNotBlank()) Text(s.value.copyright, color = Color.White.copy(alpha = .5f), fontSize = 11.sp)
             }
         }
     }
 }
 
 @Composable
-private fun SyncedLyrics(lines: List<LrcLine>, positionMs: Long, onSeek: (Long) -> Unit) {
+private fun LyricChip(label: String, active: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.clip(RoundedCornerShape(50)).background(if (active) Color.White else Color.White.copy(alpha = .14f))
+            .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 6.dp)
+    ) { Text(label, color = if (active) Color.Black else Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
+}
+
+/** Lyrics as lines: synced ones follow the song (tap to seek); meanings sit under each line. */
+@Composable
+private fun LyricLines(lines: List<LrcLine>, positionMs: Long?, meanings: List<String>?, onSeek: (Long) -> Unit) {
     val listState = rememberLazyListState()
     val current = remember(lines, positionMs) {
-        lines.indexOfLast { it.timeMs <= positionMs + 300 }.coerceAtLeast(0)
+        if (positionMs == null) -1 else lines.indexOfLast { it.timeMs <= positionMs + 300 }.coerceAtLeast(0)
     }
-    LaunchedEffect(current) { listState.animateScrollToItem((current - 2).coerceAtLeast(0)) }
-    LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 24.dp)) {
+    LaunchedEffect(current) { if (current >= 0) listState.animateScrollToItem((current - 2).coerceAtLeast(0)) }
+    LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 16.dp)) {
         itemsIndexed(lines) { i, line ->
             val active = i == current
-            val alpha by animateFloatAsState(if (active) 1f else if (i < current) .35f else .55f, label = "lyricAlpha")
-            Text(
-                line.text.ifBlank { "♪" },
-                color = Color.White.copy(alpha = alpha),
-                fontSize = if (active) 26.sp else 22.sp,
-                lineHeight = 32.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { onSeek(line.timeMs) }.padding(vertical = 8.dp),
-            )
+            val alpha by animateFloatAsState(
+                when { current < 0 -> 1f; active -> 1f; i < current -> .35f; else -> .55f }, label = "lyricAlpha")
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                    .clickable(enabled = line.timeMs >= 0) { onSeek(line.timeMs) }.padding(vertical = 8.dp)
+            ) {
+                Text(line.text.ifBlank { "♪" }, color = Color.White.copy(alpha = alpha),
+                    fontSize = if (active) 26.sp else if (current < 0) 20.sp else 22.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold)
+                meanings?.getOrNull(i)?.takeIf { it.isNotBlank() }?.let { m ->
+                    Text(m, color = Color.White.copy(alpha = alpha * .75f), fontSize = 15.sp, lineHeight = 20.sp,
+                        fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
+                }
+            }
         }
     }
 }

@@ -27,6 +27,10 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Insights
+import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.SwitchAccount
 import androidx.compose.material.icons.rounded.PersonAdd
@@ -99,6 +103,11 @@ fun HomeScreen() {
     val recent = remember(lib.history) { graph.library.recentSongs(16) }
     var profileMenu by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
+    val update by graph.updater.state.collectAsState()
+    val mixes by graph.mixes.mixes.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(profiles.active, lang, lib.history.size / 10) {
+        runCatching { graph.mixes.refresh(profiles.active ?: "", lang) }
+    }
 
     PullToRefreshBox(
         isRefreshing = home.refreshing,
@@ -123,12 +132,14 @@ fun HomeScreen() {
                     }
                 }
             }
+            if (update !is com.adabala.naada.data.Updater.State.Idle) item { UpdateBanner(update) }
             item { BriefingCard() }
             item { MoodCard(onSubmit = { nav.mood(it) }) }
 
             if (recent.isNotEmpty()) item {
                 SongCardShelf("Jump back in", recent, onPlay = { graph.player.play(recent, it) }, action = "History", onAction = nav::history)
             }
+            if (mixes.isNotEmpty()) item { MadeForYouShelf(mixes) }
 
             when (val s = home.state) {
                 is Load.Loading -> item { LoadingBox() }
@@ -194,7 +205,60 @@ private fun ProfileMenuSheet(onDismiss: () -> Unit) {
             MenuRow(Icons.Rounded.SwitchAccount, if (profiles.profiles.size > 1) "Switch profile" else "Profiles") { onDismiss(); nav.profiles() }
             MenuRow(Icons.Rounded.PersonAdd, "Add a profile") { onDismiss(); nav.addProfile() }
             if (me?.isAdmin == true) MenuRow(Icons.Rounded.Groups, "Family & friends") { onDismiss(); nav.admin() }
+            MenuRow(Icons.Rounded.Insights, "Your month in music") { onDismiss(); nav.wrapped() }
+            MenuRow(Icons.Rounded.Alarm, "Wake-up routine") { onDismiss(); nav.routine() }
             MenuRow(Icons.Rounded.Settings, "Settings") { onDismiss(); nav.settings() }
+        }
+    }
+}
+
+@Composable
+private fun UpdateBanner(state: com.adabala.naada.data.Updater.State) {
+    val graph = LocalGraph.current
+    val (text, action) = when (state) {
+        is com.adabala.naada.data.Updater.State.Available -> "Naada ${state.release.versionName} is available" to "Update"
+        is com.adabala.naada.data.Updater.State.Downloading -> "Downloading Naada ${state.release.versionName}…" to null
+        is com.adabala.naada.data.Updater.State.Failed -> state.message to "Retry"
+        else -> return
+    }
+    Row(
+        Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.primaryContainer).padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.SystemUpdate, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+        Spacer(Modifier.width(10.dp))
+        Text(text, Modifier.weight(1f), color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.bodyMedium)
+        if (action != null) androidx.compose.material3.TextButton(onClick = {
+            when (state) {
+                is com.adabala.naada.data.Updater.State.Available -> graph.updater.download(state.release)
+                else -> graph.updater.checkNow()
+            }
+        }) { Text(action) }
+        if (state !is com.adabala.naada.data.Updater.State.Downloading)
+            IconButton(onClick = { graph.updater.dismiss() }) { Icon(Icons.Rounded.Close, "Dismiss") }
+    }
+}
+
+@Composable
+private fun MadeForYouShelf(mixes: List<com.adabala.naada.data.Mix>) {
+    val nav = LocalNav.current
+    Column(Modifier.padding(top = 12.dp)) {
+        Text("Made for you", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 20.dp))
+        Text("Fresh every day from your listening", style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp))
+        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(mixes, key = { it.key }) { m ->
+                Column(Modifier.width(150.dp).clip(RoundedCornerShape(14.dp)).clickable { nav.mix(m.key) }.padding(4.dp)) {
+                    PlaylistMosaic(m.images, size = 142.dp, mixed = true)
+                    Spacer(Modifier.height(6.dp))
+                    Text(m.title, style = MaterialTheme.typography.titleSmall, maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    Text(m.subtitle, style = MaterialTheme.typography.bodySmall, maxLines = 2,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                }
+            }
         }
     }
 }

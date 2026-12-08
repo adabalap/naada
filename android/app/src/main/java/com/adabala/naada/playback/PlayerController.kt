@@ -118,6 +118,29 @@ class PlayerController(
         }
     }
 
+    /** Connects if needed and waits (up to [timeoutMs]) until commands will be accepted. */
+    suspend fun awaitReady(timeoutMs: Long = 10_000): Boolean {
+        connect()
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (controller == null && System.currentTimeMillis() < deadline) delay(100)
+        return controller != null
+    }
+
+    /** Raise the volume gently from near-silent, for the wake-up alarm. */
+    fun fadeIn(seconds: Int) {
+        val c = controller ?: return
+        c.volume = 0.08f
+        scope.launch {
+            for (i in 1..seconds) {
+                delay(1000)
+                controller?.volume = (0.08f + 0.92f * i / seconds).coerceAtMost(1f)
+            }
+        }
+    }
+
+    fun pause() { controller?.pause() }
+    fun setVolume(v: Float) { controller?.volume = v }
+
     // ── Commands ───────────────────────────────────────────────────────────
     fun play(songs: List<Song>, startIndex: Int = 0, shuffle: Boolean = false, startPositionMs: Long = 0L) {
         val c = controller ?: return

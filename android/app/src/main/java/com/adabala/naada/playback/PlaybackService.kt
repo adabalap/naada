@@ -192,6 +192,34 @@ class PlaybackService : MediaSessionService() {
         session?.setCustomLayout(ImmutableList.of(button))
     }
 
+    /**
+     * Autoplay: when the last song in the queue starts, quietly add similar
+     * songs (song radio) so the music doesn't stop. Never for podcasts or
+     * briefings, and not when repeat is on.
+     */
+    private var autoplayFor: String? = null
+
+    private fun maybeAutoplay() {
+        val graph = app.graph
+        if (!graph.settings.state.value.autoplay) return
+        if (player.repeatMode != Player.REPEAT_MODE_OFF) return
+        if (player.currentMediaItemIndex != player.mediaItemCount - 1) return
+        val song = player.currentMediaItem?.toSong() ?: return
+        if (song.isPodcast || song.kind == "briefing" || autoplayFor == song.id) return
+        autoplayFor = song.id
+        scope.launch {
+            val lang = song.language.ifEmpty { graph.currentLang() }
+            val have = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }.toSet()
+            val more = runCatching {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { graph.api.radio(song.id, lang).songs }
+            }.getOrDefault(emptyList()).filter { it.id !in have }.take(15)
+            if (more.isNotEmpty()) {
+                more.forEach { graph.playback.resolver.prime(it) }
+                player.addMediaItems(more.map { it.toMediaItem() })
+            }
+        }
+    }
+
     private inner class SessionCallback : MediaSession.Callback {
         override fun onConnect(
             session: MediaSession,
@@ -245,11 +273,18 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    private fun pushWidget() {
+        val song = player.currentMediaItem?.toSong()
+        runCatching { WidgetState.update(this, song?.title, song?.artist, song?.image, player.isPlaying) }
+    }
+
     private inner class PlayerEvents : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             applyItemPolicy(seekToResume = true)
+            maybeAutoplay()
             updateLikeButton()
             saveQueue()
+            pushWidget()
         }
 
         override fun onPositionDiscontinuity(
@@ -269,6 +304,7 @@ class PlaybackService : MediaSessionService() {
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             handler.removeCallbacks(progressTick)
+            pushWidget()
             if (isPlaying) {
                 val item = player.currentMediaItem ?: return
                 if (item.mediaId != lastRecordedId) {

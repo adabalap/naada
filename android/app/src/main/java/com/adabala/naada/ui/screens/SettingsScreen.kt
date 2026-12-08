@@ -138,6 +138,30 @@ fun SettingsScreen() {
             }
         }
 
+        Section("Playback") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Autoplay similar songs", style = MaterialTheme.typography.bodyLarge)
+                    Text("When your queue ends, keep going with songs like the last one",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(checked = settings.autoplay, onCheckedChange = { on -> scope.launch { graph.settings.setAutoplay(on) } })
+            }
+            Spacer(Modifier.height(12.dp))
+            val routine by graph.routine.routine.collectAsState()
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { nav.routine() }.padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Wake-up routine", style = MaterialTheme.typography.bodyLarge)
+                    Text(com.adabala.naada.playback.describeNext(routine),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Text("Set up", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+            }
+        }
+
         Section("Your server") {
             Text(
                 "Naada streams through your own server. Family & friends don't need the access token — they join with an invite. Only the owner enters NAADA_TOKEN here (blank if the server has none).",
@@ -223,6 +247,17 @@ fun SettingsScreen() {
             Text("Naada · నాద ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", style = MaterialTheme.typography.bodyLarge)
             Text("Native player for your personal Naada server. Music by JioSaavn, lyrics from JioSaavn and LRCLIB, stories by Gemini.",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(10.dp))
+            var checking by remember { mutableStateOf(false) }
+            OutlinedButton(enabled = !checking, onClick = {
+                scope.launch {
+                    checking = true
+                    val r = graph.updater.check()
+                    checking = false
+                    if (r == null) toast(context, "You're on the latest version")
+                    else graph.updater.download(r).also { toast(context, "Downloading Naada ${r.versionName}…") }
+                }
+            }) { Text(if (checking) "Checking…" else "Check for updates") }
         }
         Spacer(Modifier.height(32.dp))
     }

@@ -1,0 +1,197 @@
+package com.adabala.naada.playback
+
+import android.app.AlarmManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import com.adabala.naada.NaadaApp
+import com.adabala.naada.R
+import com.adabala.naada.data.NaadaJson
+import com.adabala.naada.data.Song
+import com.adabala.naada.ui.AlarmActivity
+import com.adabala.naada.ui.MainActivity
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+import java.io.File
+import java.time.LocalDateTime
+import java.time.ZoneId
+
+/** A wake-up routine: what to play, when. */
+@Serializable
+data class Routine(
+    val enabled: Boolean = false,
+    val hour: Int = 6,
+    val minute: Int = 0,
+    val days: Set<Int> = setOf(1, 2, 3, 4, 5),     // ISO: 1 = Monday … 7 = Sunday
+    val start: String = "devotional",              // devotional | liked | playlist:<id> | none
+    val briefing: Boolean = true,
+    val music: Boolean = true,
+    val fadeIn: Boolean = true,
+)
+
+class RoutineStore(private val context: Context) {
+    private val file = File(context.filesDir, "routine.json")
+    private val _routine = MutableStateFlow(load())
+    val routine: StateFlow<Routine> = _routine.asStateFlow()
+
+    private fun load(): Routine = runCatching {
+        if (file.exists()) NaadaJson.decodeFromString(Routine.serializer(), file.readText()) else Routine()
+    }.getOrElse { Routine() }
+
+    fun save(r: Routine) {
+        _routine.value = r
+        runCatching { file.writeText(NaadaJson.encodeToString(Routine.serializer(), r)) }
+        AlarmScheduler.schedule(context, r)
+    }
+}
+
+object AlarmScheduler {
+    private const val REQ_ALARM = 4101
+    private const val REQ_SNOOZE = 4102
+    const val ACTION_ALARM = "com.adabala.naada.ALARM"
+    const val CHANNEL = "naada_alarm"
+    const val NOTIF_ID = 4100
+
+    fun canSchedule(context: Context): Boolean {
+        val am = context.getSystemService(AlarmManager::class.java)
+        return Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()
+    }
+
+    fun nextTrigger(r: Routine, now: LocalDateTime = LocalDateTime.now()): LocalDateTime? {
+        if (!r.enabled || r.days.isEmpty()) return null
+        for (d in 0..7) {
+            val day = now.toLocalDate().plusDays(d.toLong())
+            val at = day.atTime(r.hour, r.minute)
+            if (at.isAfter(now) && day.dayOfWeek.value in r.days) return at
+        }
+        return null
+    }
+
+    private fun operation(context: Context, snooze: Boolean): PendingIntent =
+        PendingIntent.getBroadcast(
+            context, if (snooze) REQ_SNOOZE else REQ_ALARM,
+            Intent(context, AlarmReceiver::class.java).setAction(ACTION_ALARM).putExtra("snooze", snooze),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+
+    private fun showIntent(context: Context): PendingIntent =
+        PendingIntent.getActivity(context, 4103, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+
+    fun schedule(context: Context, r: Routine) {
+        val am = context.getSystemService(AlarmManager::class.java)
+        am.cancel(operation(context, false))
+        val at = nextTrigger(r) ?: return
+        if (!canSchedule(context)) return
+        val ms = at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        am.setAlarmClock(AlarmManager.AlarmClockInfo(ms, showIntent(context)), operation(context, false))
+    }
+
+    fun snooze(context: Context, minutes: Int = 10) {
+        val am = context.getSystemService(AlarmManager::class.java)
+        if (!canSchedule(context)) return
+        val ms = System.currentTimeMillis() + minutes * 60_000L
+        am.setAlarmClock(AlarmManager.AlarmClockInfo(ms, showIntent(context)), operation(context, true))
+    }
+
+    fun ensureChannel(context: Context) {
+        if (Build.VERSION.SDK_INT >= 26) {
+            context.getSystemService(NotificationManager::class.java).createNotificationChannel(
+                NotificationChannel(CHANNEL, "Wake-up routine", NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = "Your morning alarm"
+                    setSound(null, null)       // the music is the alarm
+                }
+            )
+        }
+    }
+}
+
+/** Fires at alarm time: shows the alarm screen and starts the routine. */
+class AlarmReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val app = context.applicationContext as NaadaApp
+        val pending = goAsync()
+        AlarmScheduler.ensureChannel(context)
+        val full = PendingIntent.getActivity(
+            context, 4104, Intent(context, AlarmActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val n = NotificationCompat.Builder(context, AlarmScheduler.CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_naada)
+            .setContentTitle("Good morning")
+            .setContentText("Your Naada wake-up routine is playing")
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setFullScreenIntent(full, true)
+            .setContentIntent(full)
+            .setAutoCancel(true)
+            .build()
+        runCatching { context.getSystemService(NotificationManager::class.java).notify(AlarmScheduler.NOTIF_ID, n) }
+        app.graph.scope.launch {
+            try {
+                RoutineRunner.start(app)
+            } finally {
+                // Book the next one (a snooze doesn't change the schedule).
+                AlarmScheduler.schedule(context, app.graph.routine.routine.value)
+                pending.finish()
+            }
+        }
+    }
+}
+
+/** Alarms are cleared on reboot; book the next one again. */
+class BootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val app = context.applicationContext as NaadaApp
+        AlarmScheduler.schedule(context, app.graph.routine.routine.value)
+    }
+}
+
+/** Builds and plays the routine: devotional/playlist → briefing → music. */
+object RoutineRunner {
+    suspend fun start(app: NaadaApp) {
+        val g = app.graph
+        val r = g.routine.routine.value
+        g.player.connect()
+        if (!g.player.awaitReady()) return
+        val opening: List<Song> = when {
+            r.start == "devotional" -> runCatching { g.api.searchSongs("Venkateswara Suprabhatam").songs.take(1) }.getOrDefault(emptyList())
+            r.start == "liked" -> g.library.library.value.likes.shuffled().take(5)
+            r.start.startsWith("playlist:") -> g.library.playlist(r.start.removePrefix("playlist:"))?.songs?.shuffled()?.take(5).orEmpty()
+            else -> emptyList()
+        }
+        val news: List<Song> = if (!r.briefing) emptyList() else runCatching {
+            val key = g.profiles.state.value.active ?: ""
+            val ids = g.podcasts.prefs.value.briefing[key].orEmpty().ifEmpty {
+                val lang = when (g.currentLang()) { "telugu" -> "te"; "hindi" -> "hi"; "tamil" -> "ta"; else -> "en" }
+                g.api.briefingSources(lang).defaults
+            }
+            g.api.briefing(ids).items.filter { it.playable }.map { it.copy(kind = "briefing") }
+        }.getOrDefault(emptyList())
+        val music = if (r.music) g.library.recentSongs(25).shuffled() else emptyList()
+        val queue = (opening + news + music).distinctBy { it.id }
+        if (queue.isEmpty()) return
+        // Set the volume low before the first note, then let it rise.
+        if (r.fadeIn) g.player.fadeIn(45) else g.player.setVolume(1f)
+        g.player.play(queue, 0)
+    }
+}
+
+/** Helper for the UI: the next alarm as a friendly string. */
+fun describeNext(r: Routine): String {
+    val at = AlarmScheduler.nextTrigger(r) ?: return "Off"
+    val today = LocalDateTime.now().toLocalDate()
+    val day = when (at.toLocalDate()) {
+        today -> "Today"
+        today.plusDays(1) -> "Tomorrow"
+        else -> at.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault())
+    }
+    return "$day at %d:%02d %s".format(if (at.hour % 12 == 0) 12 else at.hour % 12, at.minute, if (at.hour < 12) "AM" else "PM")
+}

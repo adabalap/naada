@@ -26,6 +26,7 @@ data class AppSettings(
     val theme: String = "system",        // see ThemeChoice
     val followArt: Boolean = true,       // tint the app with the playing song's artwork
     val libraryGrid: Boolean = false,
+    val autoplay: Boolean = true,        // keep playing similar songs when the queue ends
 )
 
 class SettingsStore(private val context: Context, scope: CoroutineScope) {
@@ -37,6 +38,7 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
         val theme = stringPreferencesKey("theme")
         val followArt = booleanPreferencesKey("follow_art")
         val grid = booleanPreferencesKey("library_grid")
+        val autoplay = booleanPreferencesKey("autoplay")
     }
 
     private val listSer = ListSerializer(String.serializer())
@@ -52,6 +54,7 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
             theme = p[K.theme] ?: "system",
             followArt = p[K.followArt] ?: true,
             libraryGrid = p[K.grid] ?: false,
+            autoplay = p[K.autoplay] ?: true,
         )
     }
 
@@ -76,6 +79,7 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
 
     suspend fun setTheme(theme: String) = context.dataStore.edit { it[K.theme] = theme }
     suspend fun setFollowArt(on: Boolean) = context.dataStore.edit { it[K.followArt] = on }
+    suspend fun setAutoplay(on: Boolean) = context.dataStore.edit { it[K.autoplay] = on }
     suspend fun setLibraryGrid(on: Boolean) = context.dataStore.edit { it[K.grid] = on }
 
     suspend fun clearRecentSearches() = context.dataStore.edit { it.remove(K.recents) }

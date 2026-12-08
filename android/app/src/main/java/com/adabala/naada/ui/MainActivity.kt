@@ -59,6 +59,9 @@ class Nav(private val nc: NavHostController) {
     fun folder(id: String) = go("folder/${Uri.encode(id)}")
     fun addProfile() = go("addprofile")
     fun admin() = go("admin")
+    fun routine() = go("routine")
+    fun mix(key: String) = go("mix/${Uri.encode(key)}")
+    fun wrapped() = go("wrapped")
     fun home() { nc.navigate("home") { popUpTo("home") { inclusive = false }; launchSingleTop = true } }
     fun back() { nc.popBackStack() }
 }
@@ -77,6 +80,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val graph = (application as NaadaApp).graph
         graph.player.connect()
+        graph.updater.checkInBackground()
         handleIntent(intent)
 
         if (Build.VERSION.SDK_INT >= 33 &&

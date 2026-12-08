@@ -37,7 +37,10 @@ class AppGraph(app: Application) {
     val playback = PlaybackGraph(app, api)
     val queueStore = QueueStore(app)
     val podcasts = PodcastProgress(app)
+    val updater = com.adabala.naada.data.Updater(app, api, scope)
+    val mixes = com.adabala.naada.data.MixRepository(library, api)
     val player = PlayerController(app, scope, playback, podcasts)
+    val routine = com.adabala.naada.playback.RoutineStore(app)
 
     /** Music language of whoever is listening (profile first, then this phone's default). */
     fun currentLang(): String =

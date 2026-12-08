@@ -59,6 +59,9 @@ import com.adabala.naada.ui.screens.LibraryScreen
 import com.adabala.naada.ui.screens.LikedScreen
 import com.adabala.naada.ui.screens.MiniPlayer
 import com.adabala.naada.ui.screens.MoodScreen
+import com.adabala.naada.ui.screens.RoutineScreen
+import com.adabala.naada.ui.screens.MixScreen
+import com.adabala.naada.ui.screens.WrappedScreen
 import com.adabala.naada.ui.screens.NowPlayingScreen
 import com.adabala.naada.ui.screens.PlaylistScreen
 import com.adabala.naada.ui.screens.SearchScreen
@@ -178,6 +181,9 @@ fun NaadaRoot(
                             composable("folder/{id}") { FolderScreen(it.arg("id")) }
                             composable("addprofile") { AddProfileScreen() }
                             composable("admin") { AdminScreen() }
+                            composable("routine") { RoutineScreen() }
+                            composable("mix/{key}") { MixScreen(it.arg("key")) }
+                            composable("wrapped") { WrappedScreen() }
                         }
                     }
 

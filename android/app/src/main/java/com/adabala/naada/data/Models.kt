@@ -251,3 +251,36 @@ data class LocalLibrary(
     val data: LibraryData = LibraryData(),
     val pending: List<PendingOp> = emptyList(),
 )
+
+
+// ── Updates, lyrics meaning, monthly recap ────────────────────────────────
+
+@Serializable
+data class AppRelease(
+    @SerialName("version_name") val versionName: String = "",
+    @SerialName("version_code") val versionCode: Int = 0,
+    @SerialName("apk_url") val apkUrl: String = "",
+    val size: Long = 0,
+    val notes: String = "",
+    val error: String = "",
+)
+
+@Serializable data class Meanings(val meanings: List<String> = emptyList(), val error: String = "")
+
+@Serializable data class SongPlays(val song: Song, val plays: Int = 0)
+@Serializable data class NamePlays(val name: String = "", val plays: Int = 0)
+@Serializable data class LangPlays(val language: String = "", val plays: Int = 0)
+
+@Serializable
+data class MonthStats(
+    val month: String = "",
+    val plays: Int = 0,
+    val minutes: Int = 0,
+    @SerialName("unique_songs") val uniqueSongs: Int = 0,
+    @SerialName("days_active") val daysActive: Int = 0,
+    @SerialName("longest_streak") val longestStreak: Int = 0,
+    @SerialName("busiest_hour") val busiestHour: Int? = null,
+    @SerialName("top_songs") val topSongs: List<SongPlays> = emptyList(),
+    @SerialName("top_artists") val topArtists: List<NamePlays> = emptyList(),
+    val languages: List<LangPlays> = emptyList(),
+)
