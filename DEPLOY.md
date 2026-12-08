@@ -188,3 +188,12 @@ Friends never need NAADA_TOKEN. Forgot PIN → Family & friends → ⋮ → Sign
 
 Without keys, search still works through iTunes and pasted RSS feeds; the
 language filter and "Popular" lists need Podcast Index.
+
+## v48 — Daily briefing
+
+`git pull && sudo systemctl restart naada` — no new keys or packages.
+Check what's live right now:
+`curl -s -H "X-Naada-Token: $NAADA_TOKEN" "http://127.0.0.1:5334/api/pod/briefing/sources?lang=te" | python3 -m json.tool`
+Each source shows `status` (ok / stale / unavailable), its age and measured bitrate.
+All India Radio has no RSS; its bulletin pages are parsed (briefing.py). If AIR
+changes its site those sources show "unavailable" until the parser is updated.
