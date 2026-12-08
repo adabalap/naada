@@ -166,3 +166,25 @@ The database migrates itself on first start (back up `library.db` first if you l
    Friends install the APK, tap the avatar → Add → *I have an invite*.
 
 Friends never need NAADA_TOKEN. Forgot PIN → Family & friends → ⋮ → Sign-in code.
+
+## v47 — podcasts
+
+1. `cd /opt/naada && git pull && pip install -r requirements.txt && sudo systemctl restart naada`
+   (adds `feedparser`; use the same venv/pip the service runs with)
+2. Free Podcast Index keys: sign up at https://api.podcastindex.org → you get an API **key** and **secret**.
+3. Give them to the server — either in `/opt/naada/config.json` (git-ignored):
+   ```json
+   { "gemini_api_key": "…", "podcastindex_key": "…", "podcastindex_secret": "…" }
+   ```
+   or as environment variables (`sudo systemctl edit naada`):
+   ```
+   [Service]
+   Environment=PODCASTINDEX_KEY=…
+   Environment=PODCASTINDEX_SECRET=…
+   ```
+   then `sudo systemctl restart naada`. Never commit them.
+4. Check: `curl -s -H "X-Naada-Token: $NAADA_TOKEN" http://127.0.0.1:5334/api/pod/health`
+   → `{"podcastindex":"ok","itunes":"ok","feedparser":"ok","ok":true}`
+
+Without keys, search still works through iTunes and pasted RSS feeds; the
+language filter and "Popular" lists need Podcast Index.
