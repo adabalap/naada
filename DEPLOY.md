@@ -210,3 +210,17 @@ changes its site those sources show "unavailable" until the parser is updated.
 - Listen together: `/api/v1/listen…` plus a public landing page at `/listen/<code>`.
   State lives in SQLite (new tables are created automatically), so it works with
   several gunicorn workers. Only people signed in to your server can join.
+
+## v51 — Naada Top 50 and Fresh releases (hits.py)
+
+    cd ~/naada && git pull && sudo systemctl restart naada
+
+No keys needed. Cache lives in `hits.db` next to `library.db` (git-ignored).
+Check it from the server:
+
+    curl -s -H "X-Naada-Token: $NAADA_TOKEN" "http://127.0.0.1:5000/api/v1/hits/chart?lang=telugu" | head -c 600
+    # first call says "building"; repeat after a minute — look at "sources" (ok true/false) and "match_rate"
+    curl -s -H "X-Naada-Token: $NAADA_TOKEN" "http://127.0.0.1:5000/api/v1/hits/fresh?lang=telugu" | head -c 600
+
+If a source shows `"ok": false`, `grep "hits:" logs/*.log` gives the reason.
+YouTube's chart call is unofficial and the most likely to need a fix later.
