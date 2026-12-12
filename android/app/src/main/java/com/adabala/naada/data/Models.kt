@@ -42,6 +42,10 @@ data class Song(
     @SerialName("bitrate_kbps") val bitrateKbps: Int? = null,
     val quality: String = "",
     @SerialName("source_id") val sourceId: String = "",
+    // Fresh singles
+    val film: String = "",
+    @SerialName("pre_release") val preRelease: Boolean = false,
+    val released: String = "",
 ) {
     val isPodcast: Boolean get() = id.startsWith("pod:")
 
@@ -322,3 +326,51 @@ data class ListenUpdate(
 )
 
 @Serializable data class SuggestBody(val song: Song)
+
+
+// ── Naada Hits: combined language charts + fresh singles ───────────────────
+@Serializable data class HitYoutube(val prev: Int? = null, val weeks: Int? = null, val views: Long? = null)
+
+@Serializable
+data class HitItem(
+    val song: Song = Song(id = ""),
+    val rank: Int = 0,
+    val ranks: Map<String, Int> = emptyMap(),
+    val score: Double = 0.0,
+    val last: Int? = null,
+    /** Places climbed since a week ago, or "new". */
+    val movement: kotlinx.serialization.json.JsonElement? = null,
+    @SerialName("days_on_chart") val daysOnChart: Int = 0,
+    val youtube: HitYoutube? = null,
+) {
+    val isNew: Boolean get() = (movement as? kotlinx.serialization.json.JsonPrimitive)?.content == "new"
+    val moved: Int? get() = (movement as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull()
+}
+
+@Serializable data class HitMiss(val title: String = "", val artist: String = "", val source: String = "", val rank: Int = 0)
+@Serializable data class HitSource(val id: String = "", val name: String = "", val entries: Int = 0, val ok: Boolean = true)
+
+@Serializable
+data class HitsChart(
+    val lang: String = "",
+    val title: String = "",
+    @SerialName("updated_at") val updatedAt: Double = 0.0,
+    val building: Boolean = false,
+    val message: String = "",
+    val sources: List<HitSource> = emptyList(),
+    val items: List<HitItem> = emptyList(),
+    val rising: List<HitItem> = emptyList(),
+    @SerialName("not_on_saavn") val notOnSaavn: List<HitMiss> = emptyList(),
+    @SerialName("match_rate") val matchRate: Double? = null,
+)
+
+@Serializable data class FreshAlbum(val id: String = "", val title: String = "", val songs: Int = 0,
+                                    val image: String = "", val artist: String = "", val released: String = "")
+
+@Serializable
+data class FreshReleases(
+    val lang: String = "",
+    val singles: List<Song> = emptyList(),
+    val albums: List<FreshAlbum> = emptyList(),
+    val coming: List<HitMiss> = emptyList(),
+)

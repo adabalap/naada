@@ -3,7 +3,7 @@ name: Android APK
 on:
   push:
     branches: [main, native-app]
-    paths: ["android/**", ".github/workflows/android.yml", "app.py", "api_v1.py", "pod.py", "briefing.py", "requirements.txt", "tests/**"]
+    paths: ["android/**", ".github/workflows/android.yml", "app.py", "api_v1.py", "pod.py", "briefing.py", "hits.py", "requirements.txt", "tests/**"]
   workflow_dispatch:
 
 permissions:
@@ -25,6 +25,7 @@ jobs:
       - run: python tests/test_api_v1.py
       - run: python tests/test_pod.py
       - run: python tests/test_briefing.py
+      - run: python tests/test_hits.py
 
   apk:
     runs-on: ubuntu-latest

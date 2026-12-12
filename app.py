@@ -485,6 +485,14 @@ def _albums_from_response(data):
                     "year": a.get("year","")})
     return out
 
+def _chart_songs(lang):
+    """JioSaavn's Top 50 for a language as normalised songs ([] if unavailable)."""
+    token = CHART_TOKENS.get(lang)
+    if not token:
+        return []
+    d = saavn({"__call":"webapi.get","token":token,"type":"playlist","p":"1","n":"50"}, timeout=15)
+    return _songs_from_playlist(d) if "_error" not in d else []
+
 @app.route("/api/charts/<lang>")
 def charts(lang):
     lang = lang.lower()
@@ -1192,6 +1200,8 @@ _start_time = time.time()
 from pod import register_pod, lookup_episode
 import briefing  # noqa: F401 — adds /api/pod/briefing routes (must precede register_pod)
 register_pod(app, CONFIG, log)
+from hits import register_hits   # combined language charts + fresh singles
+register_hits(app, saavn, norm, _chart_songs, BASE_DIR, log)
 
 from api_v1 import register_v1, user_token_valid
 register_v1(app, BASE_DIR, _resolve_song,

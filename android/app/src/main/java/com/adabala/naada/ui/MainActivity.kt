@@ -60,6 +60,8 @@ class Nav(private val nc: NavHostController) {
     fun addProfile() = go("addprofile")
     fun admin() = go("admin")
     fun routine() = go("routine")
+    fun hits(lang: String) = go("hits/${Uri.encode(lang)}")
+    fun fresh(lang: String) = go("fresh/${Uri.encode(lang)}")
     fun listen(code: String = "") = go(if (code.isBlank()) "listen" else "listen?code=${Uri.encode(code)}")
     fun mix(key: String) = go("mix/${Uri.encode(key)}")
     fun wrapped() = go("wrapped")

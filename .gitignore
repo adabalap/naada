@@ -11,3 +11,5 @@ build/
 library.db*
 ai_cache.json
 RELEASE-v*.md
+hits.db
+hits.db-*

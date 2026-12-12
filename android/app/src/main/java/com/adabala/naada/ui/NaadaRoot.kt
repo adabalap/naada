@@ -63,6 +63,8 @@ import com.adabala.naada.ui.screens.RoutineScreen
 import com.adabala.naada.ui.screens.MixScreen
 import com.adabala.naada.ui.screens.WrappedScreen
 import com.adabala.naada.ui.screens.ListenScreen
+import com.adabala.naada.ui.screens.HitsScreen
+import com.adabala.naada.ui.screens.FreshScreen
 import com.adabala.naada.ui.screens.ListenBar
 import androidx.navigation.navArgument
 import com.adabala.naada.ui.screens.NowPlayingScreen
@@ -190,6 +192,8 @@ fun NaadaRoot(
                             composable("addprofile") { AddProfileScreen() }
                             composable("admin") { AdminScreen() }
                             composable("routine") { RoutineScreen() }
+                            composable("hits/{lang}") { HitsScreen(it.arg("lang")) }
+                            composable("fresh/{lang}") { FreshScreen(it.arg("lang")) }
                             composable("mix/{key}") { MixScreen(it.arg("key")) }
                             composable("wrapped") { WrappedScreen() }
                             composable("listen?code={code}", arguments = listOf(navArgument("code") { defaultValue = "" })) {

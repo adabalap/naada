@@ -140,6 +140,8 @@ fun HomeScreen() {
                 SongCardShelf("Jump back in", recent, onPlay = { graph.player.play(recent, it) }, action = "History", onAction = nav::history)
             }
             if (mixes.isNotEmpty()) item { MadeForYouShelf(mixes) }
+            item { HitsTiles(lang) }
+            item { FreshShelf(lang) }
 
             when (val s = home.state) {
                 is Load.Loading -> item { LoadingBox() }
@@ -152,7 +154,7 @@ fun HomeScreen() {
                     val langLabel = LANGS.firstOrNull { it.first == lang }?.second ?: ""
                     item {
                         SongCardShelf("Top charts · $langLabel", h.trending.take(15), onPlay = { graph.player.play(h.trending, it) },
-                            action = "See all", onAction = { nav.charts(lang) })
+                            action = "Naada Top 50", onAction = { nav.hits(lang) })
                     }
                     item { AlbumShelf("New releases", h.newAlbums, onSeeAll = { nav.newReleases(lang) }) { nav.album(it.id) } }
                     item { PlaylistShelf("Curated playlists", h.playlists, onSeeAll = { nav.featured(lang) }) { nav.playlist(it.id) } }
@@ -239,6 +241,41 @@ private fun UpdateBanner(state: com.adabala.naada.data.Updater.State) {
         if (state !is com.adabala.naada.data.Updater.State.Downloading)
             IconButton(onClick = { graph.updater.dismiss() }) { Icon(Icons.Rounded.Close, "Dismiss") }
     }
+}
+
+@Composable
+private fun HitsTiles(lang: String) {
+    val nav = LocalNav.current
+    val label = lang.replaceFirstChar { it.uppercase() }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        HomeTile("Naada Top 50", "$label · YouTube, Apple & JioSaavn combined",
+            listOf(Color(0xFF7C3AED), Color(0xFFE11D75)), Modifier.weight(1f)) { nav.hits(lang) }
+        HomeTile("Fresh releases", "New & pre-release film songs",
+            listOf(Color(0xFF0EA5E9), Color(0xFF10B981)), Modifier.weight(1f)) { nav.fresh(lang) }
+    }
+}
+
+@Composable
+private fun HomeTile(title: String, body: String, colors: List<Color>, modifier: Modifier, onClick: () -> Unit) {
+    Column(
+        modifier.clip(RoundedCornerShape(18.dp)).background(androidx.compose.ui.graphics.Brush.linearGradient(colors))
+            .clickable(onClick = onClick).padding(14.dp)
+    ) {
+        Text(title, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+        Spacer(Modifier.height(4.dp))
+        Text(body, color = Color.White.copy(alpha = .85f), style = MaterialTheme.typography.bodySmall, maxLines = 2)
+    }
+}
+
+@Composable
+private fun FreshShelf(lang: String) {
+    val graph = LocalGraph.current
+    val nav = LocalNav.current
+    val l = rememberLoader("fresh-$lang") { graph.api.fresh(lang) }
+    val singles = (l.state as? Load.Ready)?.value?.singles.orEmpty()
+    if (singles.isEmpty()) return
+    SongCardShelf("Fresh from the films", singles.take(15), onPlay = { graph.player.play(singles, it) },
+        action = "See all", onAction = { nav.fresh(lang) })
 }
 
 @Composable
