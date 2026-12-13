@@ -340,7 +340,7 @@ def build_chart(lang):
                         misses.append({"title": e["title"], "artist": e.get("artist", ""),
                                        "source": SOURCE_LABEL[kind], "rank": e["rank"]})
                     continue
-                if (song.get("language") or "").lower() != lang:
+                if is_junk(song, lang):
                     continue
                 item = board.setdefault(song["id"], {"song": {k: v for k, v in song.items() if k != "url"},
                                                      "score": 0.0, "ranks": {}})
@@ -452,6 +452,28 @@ def _released(raw):
         return None
 
 
+# JioSaavn's catalogue has placeholder and test uploads ("This is a sample
+# trailer - testing"), trailers and teasers. None of them are songs.
+_JUNK = re.compile(r"\b(sample|testing|test track|dummy|placeholder|trailer|teaser|promo)\b", re.I)
+
+
+def is_junk(song, lang=""):
+    """True for anything that shouldn't be offered as a new song."""
+    title = song.get("title") or ""
+    if not title or _JUNK.search(title) or _JUNK.search(song.get("album") or ""):
+        return True
+    if not (song.get("artist") or "").strip():
+        return True
+    if song.get("explicit"):
+        return True
+    dur = int(song.get("duration") or 0)
+    if dur and dur < 60:                      # clips, not songs
+        return True
+    if lang and (song.get("language") or "").lower() != lang:
+        return True
+    return False
+
+
 def _iso(d):
     return d.isoformat() if d else ""
 
@@ -488,7 +510,7 @@ def build_fresh(lang):
         today = datetime.now(IST).date()
         singles, new_albums = [], []
         for alb in full:
-            tracks = [t for t in alb["tracks"] if (t.get("language") or lang).lower() == lang]
+            tracks = [t for t in alb["tracks"] if not is_junk(t, lang)]
             if not tracks:
                 continue
             dates = [t["released"] for t in tracks if t.get("released")]
@@ -507,10 +529,17 @@ def build_fresh(lang):
                 new_albums.append({"id": alb["id"], "title": alb["title"], "songs": len(tracks),
                                    "image": tracks[0].get("image", ""), "artist": tracks[0].get("artist", ""),
                                    "released": newest})
+        seen, uniq = set(), []
+        for t in singles:                      # the same single uploaded twice
+            k = norm_text(clean_title(t["title"])) + "|" + norm_text(t.get("artist", ""))
+            if k not in seen:
+                seen.add(k)
+                uniq.append(t)
+        singles = uniq
         singles.sort(key=lambda t: t.get("released") or "", reverse=True)
         new_albums.sort(key=lambda a: a.get("released") or "", reverse=True)
         out = {"lang": lang, "updated_at": time.time(), "singles": singles[:40], "albums": new_albums[:20]}
-        _kv_put(conn, f"fresh:{lang}", out)
+        _kv_put(conn, f"fresh2:{lang}", out)
         return out
     finally:
         conn.close()
@@ -521,7 +550,7 @@ def fresh():
     lang = (request.args.get("lang") or "telugu").lower()
     conn = _db()
     try:
-        data = _kv_get(conn, f"fresh:{lang}", FRESH_TTL)
+        data = _kv_get(conn, f"fresh2:{lang}", FRESH_TTL)
     finally:
         conn.close()
     if data is None or request.args.get("refresh") == "1":

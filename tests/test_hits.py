@@ -108,7 +108,7 @@ class Combined(unittest.TestCase):
             call = params.get("__call")
             if call == "content.getAlbums":
                 return {"data": [{"id": "a1", "title": "Chikiri Chikiri"}, {"id": "a2", "title": "Peddi"},
-                                 {"id": "a3", "title": "Old Hits"}]}
+                                 {"id": "a3", "title": "Old Hits"}, {"id": "a4", "title": "Junk"}]}
             if call == "content.getAlbumDetails":
                 aid = params["albumid"]
                 if aid == "a1":
@@ -119,12 +119,23 @@ class Combined(unittest.TestCase):
                     return {"title": "Peddi", "list": [
                         {"id": f"p{i}", "title": f"Song {i}", "language": "telugu",
                          "more_info": {"release_date": recent}} for i in range(6)]}
+                if aid == "a4":
+                    return {"title": "Junk", "list": [
+                        {"id": "j1", "title": "This is a sample trailer - testing", "language": "telugu",
+                         "more_info": {"release_date": recent}},
+                        {"id": "j2", "title": 'Real Song (From "Kaaka")', "language": "telugu", "artist": "",
+                         "more_info": {"release_date": recent}},
+                        {"id": "j3", "title": "Short clip", "language": "telugu", "duration": 20,
+                         "more_info": {"release_date": recent}},
+                        {"id": "j4", "title": "Wrong language", "language": "english",
+                         "more_info": {"release_date": recent}}]}
                 return {"title": "Old Hits", "list": [
                     {"id": "o1", "title": "Old", "language": "telugu", "more_info": {"release_date": old}}]}
             return {}
 
         def norm(s):
-            return {"id": s["id"], "title": s["title"], "language": s.get("language", ""), "artist": "", "image": "", "url": "u"}
+            return {"id": s["id"], "title": s["title"], "language": s.get("language", ""), "artist": s.get("artist", "Thaman S"),
+                    "image": "", "url": "u", "duration": s.get("duration", 200), "explicit": s.get("explicit", False)}
 
         with mock.patch.object(hits, "_saavn", side_effect=saavn), mock.patch.object(hits, "_norm", side_effect=norm):
             out = hits.build_fresh("telugu")
@@ -132,6 +143,10 @@ class Combined(unittest.TestCase):
         self.assertTrue(out["singles"][0]["pre_release"])
         self.assertEqual(out["singles"][0]["film"], "Peddi")
         self.assertEqual([a["id"] for a in out["albums"]], ["a2"])     # the old album is dropped
+        # Test uploads, no-artist entries, clips and other languages never appear.
+        self.assertFalse(any(s["id"].startswith("j") for s in out["singles"]))
+        self.assertTrue(hits.is_junk({"title": "This is a sample trailer - testing", "artist": "x"}))
+        self.assertFalse(hits.is_junk({"title": "Chikiri Chikiri", "artist": "A.R. Rahman", "duration": 240}))
 
 
 if __name__ == "__main__":

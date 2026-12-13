@@ -46,9 +46,21 @@ private fun BoxScope.TopButton(visible: Boolean, onClick: () -> Unit) {
     AnimatedVisibility(
         visible = visible,
         enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut(),
-        modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 12.dp),
     ) {
-        SmallFloatingActionButton(
+        if (com.adabala.naada.ui.theme.LocalNaadaStyle.current.orbit) {
+            // Orbit: a small glass disc that doesn't cover what's underneath.
+            androidx.compose.material3.Surface(
+                onClick = onClick, shape = androidx.compose.foundation.shape.CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = .85f),
+                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                modifier = Modifier.size(40.dp),
+            ) {
+                androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.KeyboardArrowUp, "Back to top", Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
+                }
+            }
+        } else SmallFloatingActionButton(
             onClick = onClick,
             containerColor = MaterialTheme.colorScheme.primaryContainer,
             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
