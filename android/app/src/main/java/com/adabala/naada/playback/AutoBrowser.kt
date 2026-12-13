@@ -96,15 +96,9 @@ class AutoBrowser(private val graph: AppGraph) {
             val id = first.mediaId
             when {
                 id == BRIEFING -> {
-                    val key = graph.profiles.state.value.active ?: ""
-                    val lang = when (graph.currentLang()) { "telugu" -> "te"; "hindi" -> "hi"; "tamil" -> "ta"; else -> "en" }
-                    val songs = withContext(Dispatchers.IO) {
-                        runCatching {
-                            val ids = graph.podcasts.prefs.value.briefing[key].orEmpty()
-                                .ifEmpty { graph.api.briefingSources(lang).defaults }
-                            graph.api.briefing(ids).items.filter { it.playable }.map { it.copy(kind = "briefing") }
-                        }.getOrDefault(emptyList())
-                    }
+                    val songs = runCatching {
+                        graph.buildBriefing().also { graph.podcasts.markHeard(it.heardKeys) }.items
+                    }.getOrDefault(emptyList())
                     return (songs + graph.library.recentSongs(20).shuffled()).takeIf { it.isNotEmpty() }?.let { it to 0 }
                 }
                 id.startsWith("c|") -> {

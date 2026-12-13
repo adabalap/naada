@@ -99,6 +99,12 @@ data class BriefingSource(
 @Serializable
 data class BriefingSources(val sources: List<BriefingSource> = emptyList(), val defaults: List<String> = emptyList())
 
+@Serializable data class TopicItem(val title: String = "", val source: String = "", val url: String = "", val published: Long = 0)
+@Serializable data class TopicUpdate(val q: String = "", val items: List<TopicItem> = emptyList(), val script: String = "", val error: String = "")
+@Serializable data class QuakeItem(val id: String = "", val mag: Double = 0.0, val place: String = "", val time: Long = 0,
+                                   val url: String = "", val tsunami: Boolean = false, val near: Boolean = false)
+@Serializable data class QuakeUpdate(val items: List<QuakeItem> = emptyList(), val script: String = "", val error: String = "")
+
 @Serializable data class BriefingSkip(val id: String = "", val name: String = "", val reason: String = "")
 
 @Serializable

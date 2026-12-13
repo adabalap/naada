@@ -28,7 +28,37 @@ data class PodcastPrefs(
     val autoNext: Boolean = false,    // opt-in: carry on to the next episode
     val briefing: Map<String, List<String>> = emptyMap(),   // profile → chosen news sources, in order
     val briefingThenMusic: Boolean = true,
+    /** profile → the briefing's running order: bulletins, topics, earthquakes. */
+    val lineup: Map<String, List<BriefSegment>> = emptyMap(),
+    /** profile → language codes to skip (te, hi, ta, en). */
+    val mutedLangs: Map<String, List<String>> = emptyMap(),
+    /** "topic:<q>" / "quakes" → when you last heard it (epoch seconds), so only new items play. */
+    val heard: Map<String, Long> = emptyMap(),
+    val quakeAlerts: Boolean = false,
+    val quakeMin: Double = 6.0,
+    val quakeNear: String = "India, Nepal, Pakistan, Bangladesh, Myanmar, Sri Lanka",
 )
+
+/** One item in the briefing's running order. kind: source | topic | quakes */
+@Serializable
+data class BriefSegment(
+    val kind: String,
+    val id: String,
+    val label: String = "",
+    val lang: String = "",
+    val muted: Boolean = false,
+) {
+    val key: String get() = "$kind:$id"
+    /** Language for "mute Tamil" etc. Older saved sources have none, so read it off the id. */
+    val language: String get() = lang.ifBlank {
+        when {
+            kind != "source" -> "en"
+            id.endsWith("-te") -> "te"; id.endsWith("-ta") -> "ta"
+            id.endsWith("-hi") || "hindi" in id || "aajtak" in id -> "hi"
+            else -> "en"
+        }
+    }
+}
 
 @Serializable
 private data class PodcastState(
@@ -104,7 +134,7 @@ class PodcastProgress(context: Context) {
 
     /** Episodes you've started but not finished, most recent first. */
     fun inProgress(): List<EpisodeProgress> =
-        _episodes.value.values.filter { !it.finished && it.positionMs > 5_000 }.sortedByDescending { it.updatedAt }
+        _episodes.value.values.filter { !it.finished && it.positionMs > 5_000 && !it.song.id.startsWith("pod:tts:") }.sortedByDescending { it.updatedAt }
 
     fun setSpeed(speed: Float) = edit { it.copy(prefs = it.prefs.copy(speed = speed.coerceIn(0.75f, 2f))) }
     fun setBriefing(profileKey: String, ids: List<String>) =
@@ -112,4 +142,23 @@ class PodcastProgress(context: Context) {
     fun setBriefingThenMusic(on: Boolean) = edit { it.copy(prefs = it.prefs.copy(briefingThenMusic = on)) }
 
     fun setAutoNext(on: Boolean) = edit { it.copy(prefs = it.prefs.copy(autoNext = on)) }
+
+    /** The running order for a profile (migrating an older list of source ids). */
+    fun lineup(profileKey: String): List<BriefSegment> {
+        val p = prefs.value
+        return p.lineup[profileKey] ?: p.briefing[profileKey].orEmpty().map { BriefSegment("source", it) }
+    }
+    fun setLineup(profileKey: String, segs: List<BriefSegment>) = edit {
+        it.copy(prefs = it.prefs.copy(
+            lineup = it.prefs.lineup + (profileKey to segs),
+            briefing = it.prefs.briefing + (profileKey to segs.filter { s -> s.kind == "source" }.map { s -> s.id }),
+        ))
+    }
+    fun setMutedLangs(profileKey: String, langs: List<String>) =
+        edit { it.copy(prefs = it.prefs.copy(mutedLangs = it.prefs.mutedLangs + (profileKey to langs))) }
+    fun markHeard(keys: Collection<String>, at: Long = System.currentTimeMillis() / 1000) =
+        edit { it.copy(prefs = it.prefs.copy(heard = it.prefs.heard + keys.associateWith { at })) }
+    fun setQuakeAlerts(on: Boolean, min: Double? = null, near: String? = null) = edit {
+        it.copy(prefs = it.prefs.copy(quakeAlerts = on, quakeMin = min ?: it.prefs.quakeMin, quakeNear = near ?: it.prefs.quakeNear))
+    }
 }

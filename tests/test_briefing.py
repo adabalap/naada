@@ -88,9 +88,34 @@ def fake_get(url, params=None, headers=None, timeout=None, **kw):
         return R(status=404)
     if url.endswith("/bulletins-city/tamil/"):
         return R(status=404)
+    if url.startswith(briefing.GNEWS):
+        return R(content=GNEWS_XML)
+    if url.startswith("https://earthquake.usgs.gov/"):
+        return R(json_data=USGS_JSON)
     if url == pod.ITUNES_SEARCH:
         return R(json_data={"results": []})
     raise AssertionError("unexpected GET " + url)
+
+
+def _rfc(h):
+    return (datetime.now(timezone.utc) - timedelta(hours=h)).strftime("%a, %d %b %Y %H:%M:%S GMT")
+
+
+GNEWS_XML = f"""<?xml version="1.0"?><rss><channel>
+<item><title>Citizens Bank raises deposit rates - Reuters</title><link>https://n/1</link><pubDate>{_rfc(2)}</pubDate><source url="https://reuters.com">Reuters</source></item>
+<item><title>Citizens Bank raises deposit rates again - Mint</title><link>https://n/2</link><pubDate>{_rfc(3)}</pubDate><source url="https://livemint.com">Mint</source></item>
+<item><title>Citizens protest in town square - Local Times</title><link>https://n/3</link><pubDate>{_rfc(1)}</pubDate><source url="https://x">Local Times</source></item>
+<item><title>Citizens Bank opens Hyderabad hub &amp; hires - ET</title><link>https://n/4</link><pubDate>{_rfc(5)}</pubDate><source url="https://et">ET</source></item>
+<item><title>Citizens Bank Q2 results - Old News</title><link>https://n/5</link><pubDate>{_rfc(60)}</pubDate><source url="https://o">Old News</source></item>
+</channel></rss>""".encode()
+
+_now_ms = int(time.time() * 1000)
+USGS_JSON = {"features": [
+    {"id": "big", "properties": {"mag": 6.4, "place": "80 km S of Hualien City, Taiwan", "time": _now_ms - 3600_000, "tsunami": 1, "type": "earthquake"}},
+    {"id": "near", "properties": {"mag": 4.9, "place": "30 km NNE of Kathmandu, Nepal", "time": _now_ms - 7200_000, "tsunami": 0, "type": "earthquake"}},
+    {"id": "small", "properties": {"mag": 4.6, "place": "Fiji region", "time": _now_ms - 600_000, "tsunami": 0, "type": "earthquake"}},
+    {"id": "old", "properties": {"mag": 7.0, "place": "Chile", "time": _now_ms - 3 * 86400_000, "tsunami": 0, "type": "earthquake"}},
+]}
 
 
 class Briefing(unittest.TestCase):
@@ -156,6 +181,25 @@ class Briefing(unittest.TestCase):
     def test_unavailable_source(self):
         st = briefing.check_source(briefing.BY_ID["air-national-ta"])
         self.assertEqual(st["status"], "unavailable")
+
+    def test_topic_headlines(self):
+        briefing._topic_cache = pod._TTLCache()
+        d = self.c.get("/api/v1/pod/briefing/topic?q=Citizens Bank", headers=H).get_json()
+        titles = [i["title"] for i in d["items"]]
+        # Unrelated "citizens" story and the 2-day-old one are out; the near-duplicate is merged.
+        self.assertEqual(titles, ["Citizens Bank raises deposit rates", "Citizens Bank opens Hyderabad hub & hires"])
+        self.assertIn("From Reuters: Citizens Bank raises deposit rates.", d["script"])
+        since = int(time.time())
+        self.assertEqual(self.c.get(f"/api/v1/pod/briefing/topic?q=Citizens Bank&since={since}", headers=H).get_json()["script"], "")
+
+    def test_quakes(self):
+        briefing._topic_cache = pod._TTLCache()
+        d = self.c.get("/api/v1/pod/briefing/quakes?min=6&near=Nepal,India", headers=H).get_json()
+        self.assertEqual([q["id"] for q in d["items"]], ["near", "big"])
+        self.assertIn("tsunami", d["script"])
+        self.assertIn("US Geological Survey", d["script"])
+        d = self.c.get("/api/v1/pod/briefing/quakes?min=6", headers=H).get_json()
+        self.assertEqual([q["id"] for q in d["items"]], ["big"])
 
     def test_requires_sources(self):
         self.assertEqual(self.c.get("/api/v1/pod/briefing", headers=H).status_code, 400)

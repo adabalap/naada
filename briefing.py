@@ -19,11 +19,20 @@ Source kinds:
 Routes (under /api/pod, aliased under /api/v1/pod):
   GET /api/pod/briefing/sources[?lang=te]   catalogue with live status
   GET /api/pod/briefing?sources=a,b,c       latest fresh bulletin per source
+  GET /api/pod/briefing/topic?q=…&since=…    newest headlines about a topic (Google News)
+  GET /api/pod/briefing/quakes?min=6&near=…  significant earthquakes (USGS, official)
+
+Topic updates are headlines with their publisher, read aloud on the phone.
+They are not AI-rewritten: what you hear is what the newsroom wrote.
 """
 
 import calendar
+import email.utils
+import html as _html
 import re
 import time
+import xml.etree.ElementTree as ET
+from urllib.parse import urlencode
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
@@ -311,6 +320,152 @@ def briefing():
             skipped.append({"id": st["id"], "name": st["name"], "reason": st["status"]})
     return jsonify({"items": items, "skipped": skipped,
                     "total_seconds": sum(e.get("duration") or 0 for e in items)})
+
+
+# ── Your topics: headlines about anything you follow ────────────────────────
+GNEWS = "https://news.google.com/rss/search"
+USGS = "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/{}_day.geojson"
+TOPIC_TTL = 15 * 60
+_STOP = {"the", "and", "of", "in", "on", "for", "a", "an", "to", "news", "latest", "update", "updates"}
+_topic_cache = pod._TTLCache(300)
+
+
+def _warn(msg):
+    if getattr(pod, "_log", None):
+        pod._log.warning(msg)
+
+
+def _words(s):
+    return [w for w in re.findall(r"[a-z0-9]+", (s or "").lower()) if w not in _STOP]
+
+
+def google_news(q):
+    """Newest headlines for q from Google News (India edition, English)."""
+    words = _words(q)
+    query = f'"{q}"' if len(words) > 1 else q
+    url = GNEWS + "?" + urlencode({"q": f"{query} when:2d", "hl": "en-IN", "gl": "IN", "ceid": "IN:en"})
+    r = pod._session.get(url, timeout=12, headers={"User-Agent": "Mozilla/5.0 NaadaBriefing"})
+    r.raise_for_status()
+    root = ET.fromstring(r.content)
+    out = []
+    for it in root.iter("item"):
+        title = _html.unescape((it.findtext("title") or "").strip())
+        src_el = it.find("source")
+        source = (src_el.text or "").strip() if src_el is not None else ""
+        if source and title.endswith(" - " + source):
+            title = title[: -len(source) - 3].strip()
+        try:
+            ts = email.utils.parsedate_to_datetime(it.findtext("pubDate") or "").timestamp()
+        except (TypeError, ValueError):
+            ts = 0
+        out.append({"title": title, "source": source, "url": (it.findtext("link") or "").strip(), "published": int(ts)})
+    return out
+
+
+def _relevant(item, q):
+    """Every meaningful word of the topic must appear — keeps 'Citizens Bank' from matching any 'citizens'."""
+    hay = set(_words(item["title"] + " " + item["source"]))
+    return all(w in hay for w in _words(q))
+
+
+def _same_story(a, b):
+    wa, wb = set(_words(a)), set(_words(b))
+    return bool(wa and wb) and len(wa & wb) / min(len(wa), len(wb)) >= 0.6
+
+
+def _spoken_time(ts):
+    d = datetime.fromtimestamp(ts, IST)
+    part = "in the morning" if d.hour < 12 else "in the afternoon" if d.hour < 17 else "in the evening" if d.hour < 21 else "at night"
+    return f"{d.hour % 12 or 12}:{d.minute:02d} {part}"
+
+
+@pod.bp.route("/briefing/topic")
+def briefing_topic():
+    q = (request.args.get("q") or "").strip()[:80]
+    if len(q) < 2:
+        return jsonify({"error": "q required"}), 400
+    since = int(request.args.get("since") or 0)
+    floor = max(since, int(time.time()) - 36 * 3600)        # never older than a day and a half
+    key = q.lower()
+    items = _topic_cache.get(key)
+    if items is None:
+        try:
+            items = google_news(q)
+        except Exception as e:
+            _warn(f"briefing topic {q!r}: {e}")
+            return jsonify({"q": q, "items": [], "script": "", "error": "unavailable"})
+        _topic_cache.put(key, items, TOPIC_TTL)
+    fresh, kept = sorted([i for i in items if i["published"] > floor and _relevant(i, q)],
+                         key=lambda i: -i["published"]), []
+    for it in fresh:
+        if not any(_same_story(it["title"], k["title"]) for k in kept):
+            kept.append(it)
+    kept = kept[:3]
+    if kept:
+        n = len(kept)
+        lines = [f"{q}. {n} new update{'s' if n > 1 else ''}."]
+        lines += [f"From {k['source'] or 'the news'}: {k['title']}." for k in kept]
+        script = " ".join(lines)
+    else:
+        script = ""
+    return jsonify({"q": q, "items": kept, "script": script})
+
+
+def usgs_quakes(min_mag):
+    feed = "4.5" if min_mag >= 4.5 else "2.5"
+    r = pod._session.get(USGS.format(feed), timeout=12)
+    r.raise_for_status()
+    out = []
+    for f in r.json().get("features", []):
+        p = f.get("properties") or {}
+        if p.get("mag") is None or p.get("type", "earthquake") != "earthquake":
+            continue
+        out.append({"id": f.get("id", ""), "mag": round(float(p["mag"]), 1), "place": p.get("place") or "",
+                    "time": int((p.get("time") or 0) / 1000), "url": p.get("url") or "",
+                    "tsunami": bool(p.get("tsunami")), "alert": p.get("alert") or ""})
+    return out
+
+
+@pod.bp.route("/briefing/quakes")
+def briefing_quakes():
+    try:
+        min_mag = max(2.5, min(9.0, float(request.args.get("min") or 6)))
+    except ValueError:
+        min_mag = 6.0
+    near = [w.strip().lower() for w in (request.args.get("near") or "").split(",") if w.strip()]
+    near_min = max(2.5, min_mag - 1.5)          # closer to home, smaller ones matter too
+    since = int(request.args.get("since") or 0)
+    floor = max(since, int(time.time()) - 24 * 3600)
+    fetch_min = min(min_mag, near_min) if near else min_mag
+    feed_key = "usgs:4.5" if fetch_min >= 4.5 else "usgs:2.5"
+    quakes = _topic_cache.get(feed_key)
+    if quakes is None:
+        try:
+            quakes = usgs_quakes(fetch_min)
+        except Exception as e:
+            _warn(f"briefing quakes: {e}")
+            return jsonify({"items": [], "script": "", "error": "unavailable"})
+        _topic_cache.put(feed_key, quakes, 10 * 60)
+    picked = []
+    for qk in quakes:
+        if qk["time"] <= floor:
+            continue
+        is_near = any(n in qk["place"].lower() for n in near)
+        if qk["mag"] >= min_mag or (is_near and qk["mag"] >= near_min):
+            picked.append(dict(qk, near=is_near))
+    picked.sort(key=lambda x: (-x["near"], -x["mag"]))
+    picked = picked[:3]
+    if picked:
+        lines = ["Earthquakes."]
+        for qk in picked:
+            place = qk["place"].replace(" km ", " kilometres ")
+            lines.append(f"Magnitude {qk['mag']}, {place}, at {_spoken_time(qk['time'])} India time."
+                         + (" A tsunami message was issued." if qk["tsunami"] else ""))
+        lines.append("Source: the US Geological Survey.")
+        script = " ".join(lines)
+    else:
+        script = ""
+    return jsonify({"items": picked, "script": script})
 
 
 def register_briefing():

@@ -39,7 +39,8 @@ class StreamResolver(private val api: NaadaApi) : ResolvingDataSource.Resolver {
     private val cache = ConcurrentHashMap<String, Entry>()
 
     fun prime(song: Song) {
-        if (song.url.startsWith("https://")) cache.putIfAbsent(song.id, Entry(song.url, System.currentTimeMillis()))
+        if (song.url.startsWith("file://")) cache[song.id] = Entry(song.url, System.currentTimeMillis())
+        else if (song.url.startsWith("https://")) cache.putIfAbsent(song.id, Entry(song.url, System.currentTimeMillis()))
     }
 
     fun invalidate(id: String) { cache.remove(id) }
@@ -83,7 +84,9 @@ class PlaybackGraph(context: Context, api: NaadaApi) {
     private val httpFactory: DataSource.Factory = OkHttpDataSource.Factory(api.http)
         .setUserAgent("NaadaAndroid/2")
 
-    private val resolvingFactory: DataSource.Factory = ResolvingDataSource.Factory(httpFactory, resolver)
+    // DefaultDataSource also reads file:// (spoken topic updates made on the phone).
+    private val resolvingFactory: DataSource.Factory =
+        ResolvingDataSource.Factory(androidx.media3.datasource.DefaultDataSource.Factory(app, httpFactory), resolver)
 
     /** What ExoPlayer reads from. */
     val playbackFactory: DataSource.Factory = CacheDataSource.Factory()

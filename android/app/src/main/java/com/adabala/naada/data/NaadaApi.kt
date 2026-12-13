@@ -109,6 +109,10 @@ class NaadaApi(private val settings: SettingsStore, private val profiles: Profil
 
     suspend fun briefingSources(lang: String): BriefingSources = get("pod/briefing/sources", ser(), mapOf("lang" to lang))
     suspend fun briefing(ids: List<String>): BriefingResponse = get("pod/briefing", ser(), mapOf("sources" to ids.joinToString(",")))
+    suspend fun briefingTopic(q: String, since: Long = 0): TopicUpdate =
+        get("pod/briefing/topic", ser(), mapOf("q" to q, "since" to since.toString()))
+    suspend fun briefingQuakes(min: Double, near: String, since: Long = 0): QuakeUpdate =
+        get("pod/briefing/quakes", ser(), mapOf("min" to min.toString(), "near" to near, "since" to since.toString()))
 
     suspend fun searchSongs(q: String): SongList = get("search", ser(), mapOf("q" to q))
     suspend fun searchAlbums(q: String): AlbumList = get("search/albums", ser(), mapOf("q" to q))

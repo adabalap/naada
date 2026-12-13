@@ -42,6 +42,15 @@ class AppGraph(app: Application) {
     val player = PlayerController(app, scope, playback, podcasts)
     val routine = com.adabala.naada.playback.RoutineStore(app)
     val listen = com.adabala.naada.playback.ListenTogether(api, player, scope)
+    val speaker = com.adabala.naada.playback.Speaker(app)
+    val briefer = com.adabala.naada.playback.BriefingBuilder(api, podcasts, speaker)
+
+    /** The briefing in your running order (first time: the server's picks for your language). */
+    suspend fun buildBriefing(): com.adabala.naada.playback.BriefingBuilder.Result {
+        val key = profiles.state.value.active ?: ""
+        val lang = when (currentLang()) { "telugu" -> "te"; "hindi" -> "hi"; "tamil" -> "ta"; else -> "en" }
+        return briefer.build(key) { runCatching { api.briefingSources(lang).defaults }.getOrDefault(emptyList()) }
+    }
 
     /** Music language of whoever is listening (profile first, then this phone's default). */
     fun currentLang(): String =
