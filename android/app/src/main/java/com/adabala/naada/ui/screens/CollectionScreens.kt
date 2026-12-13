@@ -493,6 +493,7 @@ private fun SwipeQueueRow(song: Song, content: @Composable () -> Unit) {
     androidx.compose.material3.SwipeToDismissBox(
         state = state,
         backgroundContent = {
+            if (state.dismissDirection != androidx.compose.material3.SwipeToDismissBoxValue.Settled) {
             val toRight = state.dismissDirection == androidx.compose.material3.SwipeToDismissBoxValue.StartToEnd
             Row(
                 Modifier.fillMaxSize().background(MaterialTheme.colorScheme.primaryContainer).padding(horizontal = 24.dp),
@@ -505,8 +506,12 @@ private fun SwipeQueueRow(song: Song, content: @Composable () -> Unit) {
                 Text(if (toRight) "Play next" else "Add to queue", color = MaterialTheme.colorScheme.onPrimaryContainer,
                     style = MaterialTheme.typography.labelLarge)
             }
+            }
         },
-    ) { Box(Modifier.background(MaterialTheme.colorScheme.background)) { content() } }
+    ) {
+        val swiping = state.dismissDirection != androidx.compose.material3.SwipeToDismissBoxValue.Settled
+        Box(if (swiping) Modifier.background(MaterialTheme.colorScheme.background) else Modifier) { content() }
+    }
 }
 
 /** Actions for the songs you've selected. */

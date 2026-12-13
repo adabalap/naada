@@ -86,7 +86,7 @@ private fun AppGraph.podLang() = when (currentLang()) {
 }
 
 /** Build the briefing in your running order and play it. */
-private suspend fun playMyBriefing(graph: AppGraph, context: android.content.Context) {
+internal suspend fun playMyBriefing(graph: AppGraph, context: android.content.Context) {
     runCatching { graph.buildBriefing() }
         .onSuccess { r ->
             if (r.items.isEmpty()) {

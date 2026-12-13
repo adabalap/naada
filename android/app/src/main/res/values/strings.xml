@@ -2,4 +2,12 @@
     <string name="app_name">Naada</string>
     <string name="downloads_channel">Downloads</string>
     <string name="widget_description">Now playing, with play, next and previous</string>
+    <string name="sc_briefing">Briefing</string>
+    <string name="sc_briefing_long">Play my briefing</string>
+    <string name="sc_resume">Resume</string>
+    <string name="sc_liked">Liked</string>
+    <string name="sc_liked_long">Shuffle liked songs</string>
+    <string name="sc_focus">Focus</string>
+    <string name="sc_focus_long">Start a focus session</string>
+    <string name="tile_label">Naada</string>
 </resources>

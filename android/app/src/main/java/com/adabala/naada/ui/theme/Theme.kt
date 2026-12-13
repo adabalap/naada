@@ -41,7 +41,15 @@ object Brand {
 }
 
 /** The look-and-feel options offered in Settings → Appearance. */
-enum class ThemeChoice(val id: String, val label: String, val blurb: String, val swatch: List<Color>) {
+enum class ThemeChoice(val id: String, val label: String, val blurb: String, val swatch: List<Color>, val orbit: Boolean = false) {
+    // Orbit — the space-age look (default)
+    Orbit("orbit", "Orbit", "Deep space, violet and aqua", listOf(Color(0xFF05060B), Color(0xFFA78BFA), Color(0xFF5EEAD4)), true),
+    Solar("solar", "Solar", "Warm amber and coral", listOf(Color(0xFF0C0806), Color(0xFFFBBF24), Color(0xFFFB7185)), true),
+    Nebula("nebula", "Nebula", "Magenta and indigo", listOf(Color(0xFF0A0612), Color(0xFFF472B6), Color(0xFF818CF8)), true),
+    Aurora("aurora", "Aurora", "Green and cyan lights", listOf(Color(0xFF03100D), Color(0xFF4ADE80), Color(0xFF22D3EE)), true),
+    Lunar("lunar", "Lunar", "Silver on true black — saves battery", listOf(Color.Black, Color(0xFFE5E7EB), Color(0xFF6B7280)), true),
+    Daylight("daylight", "Daylight", "Light, for bright outdoors", listOf(Color(0xFFF4F6FB), Color(0xFF6D28D9), Color(0xFF0D9488)), true),
+    // Classic looks
     System("system", "Classic", "Follows your phone's light / dark setting", listOf(Brand.Purple, Brand.Rose, Brand.Gold)),
     Night("dark", "Night", "Deep plum, easy on the eyes", listOf(Brand.Night, Brand.Purple, Color(0xFFD7A6FF))),
     Day("light", "Daylight", "Bright and airy", listOf(Brand.Paper, Color(0xFFF3EDF8), Brand.Purple)),
@@ -53,7 +61,7 @@ enum class ThemeChoice(val id: String, val label: String, val blurb: String, val
     Toon("cartoon", "Toon", "Playful, bold and bubbly", listOf(Color(0xFFFFF4D6), Color(0xFFFF5A5F), Color(0xFF00A6ED)));
 
     companion object {
-        fun of(id: String) = entries.firstOrNull { it.id == id } ?: System
+        fun of(id: String) = entries.firstOrNull { it.id == id } ?: Orbit
     }
 }
 
@@ -63,6 +71,11 @@ data class NaadaStyle(
     val hero: List<Color>,
     val corner: Dp,
     val playful: Boolean = false,
+    /** Orbit looks: starfield, mono labels, orb dock. */
+    val orbit: Boolean = false,
+    /** Second accent (Orbit's aqua, Solar's coral…). */
+    val glow: Color = Color(0xFF5EEAD4),
+    val reduceMotion: Boolean = false,
 ) {
     val heroBrush: Brush get() = Brush.linearGradient(hero)
 }
@@ -135,6 +148,51 @@ private val ToonScheme = lightColorScheme(
     outline = Color(0xFF2B2118), outlineVariant = Color(0xFFE9CF8D),
 )
 
+/** Orbit palettes: near-black space, two accents, glassy tinted surfaces. */
+private fun orbitScheme(bg: Color, primary: Color, glow: Color, text: Color, sub: Color): ColorScheme {
+    fun mix(a: Color, b: Color, t: Float) = Color(
+        red = a.red + (b.red - a.red) * t, green = a.green + (b.green - a.green) * t,
+        blue = a.blue + (b.blue - a.blue) * t, alpha = 1f,
+    )
+    val s1 = mix(bg, primary, 0.06f)
+    val s2 = mix(mix(bg, primary, 0.10f), Color.White, 0.03f)
+    val s3 = mix(mix(bg, primary, 0.16f), Color.White, 0.05f)
+    return darkColorScheme(
+        primary = primary, onPrimary = bg, primaryContainer = mix(bg, primary, 0.28f), onPrimaryContainer = text,
+        secondary = glow, onSecondary = bg, secondaryContainer = mix(bg, glow, 0.22f), onSecondaryContainer = text,
+        tertiary = glow, onTertiary = bg,
+        background = bg, onBackground = text, surface = bg, onSurface = text,
+        surfaceVariant = s2, onSurfaceVariant = sub,
+        surfaceContainerLowest = bg, surfaceContainerLow = s1, surfaceContainer = s1,
+        surfaceContainerHigh = s2, surfaceContainerHighest = s3,
+        inverseSurface = text, inverseOnSurface = bg, inversePrimary = mix(primary, bg, 0.3f),
+        outline = primary.copy(alpha = .35f), outlineVariant = mix(bg, primary, 0.22f),
+    )
+}
+
+private val OrbitScheme = orbitScheme(Color(0xFF05060B), Color(0xFFA78BFA), Color(0xFF5EEAD4), Color(0xFFE8EAF6), Color(0xFF8B93B8))
+private val SolarScheme = orbitScheme(Color(0xFF0C0806), Color(0xFFFBBF24), Color(0xFFFB7185), Color(0xFFFDF2E9), Color(0xFFB49A85))
+private val NebulaScheme = orbitScheme(Color(0xFF0A0612), Color(0xFFF472B6), Color(0xFF818CF8), Color(0xFFF5E8F7), Color(0xFFA68DB5))
+private val AuroraScheme = orbitScheme(Color(0xFF03100D), Color(0xFF4ADE80), Color(0xFF22D3EE), Color(0xFFE3F7EF), Color(0xFF86B5A3))
+private val LunarScheme = orbitScheme(Color.Black, Color(0xFFE5E7EB), Color(0xFF9CA3AF), Color(0xFFF3F4F6), Color(0xFF9CA3AF))
+private val DaylightScheme = lightColorScheme(
+    primary = Color(0xFF6D28D9), onPrimary = Color.White,
+    primaryContainer = Color(0xFFEDE9FE), onPrimaryContainer = Color(0xFF2E1065),
+    secondary = Color(0xFF0D9488), onSecondary = Color.White, secondaryContainer = Color(0xFFCCFBF1), onSecondaryContainer = Color(0xFF042F2E),
+    tertiary = Color(0xFF0D9488),
+    background = Color(0xFFF4F6FB), onBackground = Color(0xFF111827),
+    surface = Color(0xFFF4F6FB), onSurface = Color(0xFF111827),
+    surfaceVariant = Color(0xFFE6E9F2), onSurfaceVariant = Color(0xFF4B5563),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFFAFBFE), surfaceContainer = Color(0xFFFFFFFF),
+    surfaceContainerHigh = Color(0xFFECEFF6), surfaceContainerHighest = Color(0xFFE1E5EF),
+    outline = Color(0x556D28D9), outlineVariant = Color(0xFFD9DEEA),
+)
+
+private val OrbitShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp), small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(18.dp), large = RoundedCornerShape(26.dp), extraLarge = RoundedCornerShape(34.dp),
+)
+
 private val BaseType = Typography().let { t ->
     t.copy(
         headlineLarge = t.headlineLarge.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp),
@@ -172,6 +230,12 @@ fun resolveTheme(choice: ThemeChoice): Pair<ColorScheme, NaadaStyle> {
     val ctx = LocalContext.current
     val brand = listOf(Brand.Purple, Brand.Rose, Brand.Gold)
     return when (choice) {
+        ThemeChoice.Orbit -> OrbitScheme to NaadaStyle(true, listOf(Color(0xFF1E1B4B), Color(0xFFA78BFA), Color(0xFF5EEAD4)), 20.dp, orbit = true, glow = Color(0xFF5EEAD4))
+        ThemeChoice.Solar -> SolarScheme to NaadaStyle(true, listOf(Color(0xFF451A03), Color(0xFFFBBF24), Color(0xFFFB7185)), 20.dp, orbit = true, glow = Color(0xFFFB7185))
+        ThemeChoice.Nebula -> NebulaScheme to NaadaStyle(true, listOf(Color(0xFF3B0764), Color(0xFFF472B6), Color(0xFF818CF8)), 20.dp, orbit = true, glow = Color(0xFF818CF8))
+        ThemeChoice.Aurora -> AuroraScheme to NaadaStyle(true, listOf(Color(0xFF052E16), Color(0xFF4ADE80), Color(0xFF22D3EE)), 20.dp, orbit = true, glow = Color(0xFF22D3EE))
+        ThemeChoice.Lunar -> LunarScheme to NaadaStyle(true, listOf(Color(0xFF111111), Color(0xFF6B7280), Color(0xFFE5E7EB)), 20.dp, orbit = true, glow = Color(0xFF9CA3AF))
+        ThemeChoice.Daylight -> DaylightScheme to NaadaStyle(false, listOf(Color(0xFF6D28D9), Color(0xFF8B5CF6), Color(0xFF0D9488)), 20.dp, orbit = true, glow = Color(0xFF0D9488))
         ThemeChoice.System -> (if (sysDark) NightScheme else DayScheme) to NaadaStyle(sysDark, brand, 14.dp)
         ThemeChoice.Night -> NightScheme to NaadaStyle(true, brand, 14.dp)
         ThemeChoice.Day -> DayScheme to NaadaStyle(false, brand, 14.dp)
@@ -197,16 +261,23 @@ fun resolveTheme(choice: ThemeChoice): Pair<ColorScheme, NaadaStyle> {
 fun NaadaTheme(
     choice: ThemeChoice = ThemeChoice.System,
     accent: Color? = null,
+    reduceMotion: Boolean = false,
+    textScale: Float = 1f,
     content: @Composable () -> Unit,
 ) {
-    val (base, style) = resolveTheme(choice)
+    val (base, resolved) = resolveTheme(choice)
+    val style = resolved.copy(reduceMotion = reduceMotion)
     val target = accent?.let { if (style.dark) lighten(it) else darken(it) } ?: base.primary
     val primary by animateColorAsState(target, tween(700), label = "accent")
-    CompositionLocalProvider(LocalNaadaStyle provides style) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    CompositionLocalProvider(
+        LocalNaadaStyle provides style,
+        androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, density.fontScale * textScale),
+    ) {
         MaterialTheme(
             colorScheme = base.copy(primary = primary),
             typography = if (style.playful) ToonType else BaseType,
-            shapes = if (style.playful) ToonShapes else Shapes(),
+            shapes = when { style.playful -> ToonShapes; style.orbit -> OrbitShapes; else -> Shapes() },
             content = content,
         )
     }

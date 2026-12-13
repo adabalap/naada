@@ -26,6 +26,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.navigation.NavHostController
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import com.adabala.naada.AppGraph
 import com.adabala.naada.NaadaApp
 import com.adabala.naada.ui.components.rememberArtColors
@@ -65,6 +66,18 @@ class Nav(private val nc: NavHostController) {
     fun listen(code: String = "") = go(if (code.isBlank()) "listen" else "listen?code=${Uri.encode(code)}")
     fun mix(key: String) = go("mix/${Uri.encode(key)}")
     fun wrapped() = go("wrapped")
+    fun search() = go("search")
+    fun podcasts() = go("podcasts")
+    fun focus() = go("focus")
+
+    /** Switch to a main section, keeping each section's own history. */
+    fun tab(route: String) {
+        nc.navigate(route) {
+            popUpTo(nc.graph.findStartDestination().id) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
     fun home() { nc.navigate("home") { popUpTo("home") { inclusive = false }; launchSingleTop = true } }
     fun back() { nc.popBackStack() }
 }
@@ -105,7 +118,10 @@ class MainActivity : ComponentActivity() {
         val settings by graph.settings.state.collectAsState()
         val art = rememberArtColors(if (settings.followArt) ui.song?.image else null)
         val choice = ThemeChoice.of(settings.theme)
-        NaadaTheme(choice = choice, accent = if (settings.followArt) art?.vibrant else null) {
+        NaadaTheme(
+            choice = choice, accent = if (settings.followArt) art?.vibrant else null,
+            reduceMotion = settings.reduceMotion, textScale = settings.textScale,
+        ) {
             val dark = LocalNaadaStyle.current.dark
             // Fully transparent system bars, with icon colours that match the
             // chosen theme (not the phone's light/dark setting). Without this,
@@ -140,6 +156,7 @@ class MainActivity : ComponentActivity() {
         val id = when {
             data.scheme == "naada" && data.host == "share" -> segs.firstOrNull()
             data.scheme == "naada" && data.host == "listen" -> segs.firstOrNull()?.let { "listen:$it" }
+            data.scheme == "naada" && data.host == "do" -> segs.firstOrNull()?.let { "do:$it" }
             segs.size >= 2 && segs[0] == "share" -> segs[1]
             segs.size >= 2 && segs[0] == "listen" -> "listen:${segs[1]}"
             else -> null

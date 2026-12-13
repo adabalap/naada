@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 
@@ -23,10 +24,12 @@ data class AppSettings(
     val token: String = "",
     val homeLang: String = "telugu",
     val recentSearches: List<String> = emptyList(),
-    val theme: String = "system",        // see ThemeChoice
+    val theme: String = "orbit",         // see ThemeChoice
     val followArt: Boolean = true,       // tint the app with the playing song's artwork
     val libraryGrid: Boolean = false,
     val autoplay: Boolean = true,        // keep playing similar songs when the queue ends
+    val reduceMotion: Boolean = false,   // no starfield drift, no spinning art
+    val textScale: Float = 1f,           // 1.0 / 1.15 / 1.3
 )
 
 class SettingsStore(private val context: Context, scope: CoroutineScope) {
@@ -39,6 +42,9 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
         val followArt = booleanPreferencesKey("follow_art")
         val grid = booleanPreferencesKey("library_grid")
         val autoplay = booleanPreferencesKey("autoplay")
+        val reduceMotion = booleanPreferencesKey("reduce_motion")
+        val textScale = androidx.datastore.preferences.core.floatPreferencesKey("text_scale")
+        val orbitIntro = booleanPreferencesKey("orbit_intro")
     }
 
     private val listSer = ListSerializer(String.serializer())
@@ -51,10 +57,12 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
             recentSearches = p[K.recents]?.let {
                 runCatching { NaadaJson.decodeFromString(listSer, it) }.getOrNull()
             } ?: emptyList(),
-            theme = p[K.theme] ?: "system",
+            theme = p[K.theme] ?: "orbit",
             followArt = p[K.followArt] ?: true,
             libraryGrid = p[K.grid] ?: false,
             autoplay = p[K.autoplay] ?: true,
+            reduceMotion = p[K.reduceMotion] ?: false,
+            textScale = p[K.textScale] ?: 1f,
         )
     }
 
@@ -80,6 +88,17 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
     suspend fun setTheme(theme: String) = context.dataStore.edit { it[K.theme] = theme }
     suspend fun setFollowArt(on: Boolean) = context.dataStore.edit { it[K.followArt] = on }
     suspend fun setAutoplay(on: Boolean) = context.dataStore.edit { it[K.autoplay] = on }
+    suspend fun setReduceMotion(on: Boolean) = context.dataStore.edit { it[K.reduceMotion] = on }
+    suspend fun setTextScale(v: Float) = context.dataStore.edit { it[K.textScale] = v }
+
+    init {
+        // The Orbit redesign becomes everyone's look once; afterwards your choice sticks.
+        scope.launch {
+            context.dataStore.edit { p ->
+                if (p[K.orbitIntro] != true) { p[K.theme] = "orbit"; p[K.orbitIntro] = true }
+            }
+        }
+    }
     suspend fun setLibraryGrid(on: Boolean) = context.dataStore.edit { it[K.grid] = on }
 
     suspend fun clearRecentSearches() = context.dataStore.edit { it.remove(K.recents) }

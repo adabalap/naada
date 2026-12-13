@@ -43,6 +43,7 @@ class AppGraph(app: Application) {
     val routine = com.adabala.naada.playback.RoutineStore(app)
     val listen = com.adabala.naada.playback.ListenTogether(api, player, scope)
     val briefer = com.adabala.naada.playback.BriefingBuilder(api, podcasts)
+    val focus = com.adabala.naada.playback.FocusController(app, api, library, player, scope)
 
     /** The briefing in your running order (first time: the server's picks for your language). */
     suspend fun buildBriefing(): com.adabala.naada.playback.BriefingBuilder.Result {

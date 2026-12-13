@@ -115,13 +115,19 @@ fun SettingsScreen() {
             Text("Settings", style = MaterialTheme.typography.headlineSmall)
         }
 
-        Section("Account") { AccountSection() }
-
         Section("Appearance") {
-            Text("Theme", style = MaterialTheme.typography.bodyLarge)
+            Text("Orbit themes", style = MaterialTheme.typography.bodyLarge)
             Spacer(Modifier.height(8.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(ThemeChoice.entries) { t ->
+                items(ThemeChoice.entries.filter { it.orbit }) { t ->
+                    ThemeCard(t, selected = settings.theme == t.id) { scope.launch { graph.settings.setTheme(t.id) } }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Text("Classic themes", style = MaterialTheme.typography.bodyLarge)
+            Spacer(Modifier.height(8.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(ThemeChoice.entries.filter { !it.orbit }) { t ->
                     ThemeCard(t, selected = settings.theme == t.id) { scope.launch { graph.settings.setTheme(t.id) } }
                 }
             }
@@ -136,7 +142,26 @@ fun SettingsScreen() {
                 }
                 Switch(checked = settings.followArt, onCheckedChange = { on -> scope.launch { graph.settings.setFollowArt(on) } })
             }
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Reduce motion", style = MaterialTheme.typography.bodyLarge)
+                    Text("Still stars, no spinning art — calmer and lighter on the battery",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(checked = settings.reduceMotion, onCheckedChange = { on -> scope.launch { graph.settings.setReduceMotion(on) } })
+            }
+            Spacer(Modifier.height(12.dp))
+            Text("Text size", style = MaterialTheme.typography.bodyLarge)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                listOf(1f to "Normal", 1.15f to "Large", 1.3f to "Larger").forEach { (v, label) ->
+                    androidx.compose.material3.FilterChip(selected = settings.textScale == v,
+                        onClick = { scope.launch { graph.settings.setTextScale(v) } }, label = { Text(label) })
+                }
+            }
         }
+
+        Section("Account") { AccountSection() }
 
         Section("Playback") {
             Row(verticalAlignment = Alignment.CenterVertically) {

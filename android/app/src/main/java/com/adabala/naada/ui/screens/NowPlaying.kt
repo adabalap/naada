@@ -76,6 +76,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -119,7 +122,7 @@ private enum class Panel { Art, Lyrics, Story, Queue }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun NowPlayingScreen(onClose: () -> Unit) {
+fun NowPlayingScreen(onClose: () -> Unit, startOnQueue: Boolean = false) {
     val graph = LocalGraph.current
     val context = LocalContext.current
     val ui by graph.player.ui.collectAsState()
@@ -130,7 +133,8 @@ fun NowPlayingScreen(onClose: () -> Unit) {
     val art = rememberArtColors(song.image)
     val liked = lib.likes.any { it.id == song.id }
     val dl = downloads[song.id]
-    var panel by remember { mutableStateOf(Panel.Art) }
+    var panel by remember(startOnQueue) { mutableStateOf(if (startOnQueue) Panel.Queue else Panel.Art) }
+    val orbit = LocalNaadaStyle.current.orbit
     var showActions by remember { mutableStateOf(false) }
     var showSleep by remember { mutableStateOf(false) }
     var dragY by remember { mutableFloatStateOf(0f) }
@@ -140,8 +144,12 @@ fun NowPlayingScreen(onClose: () -> Unit) {
         Box(
             Modifier.fillMaxSize()
                 .graphicsLayer { translationY = dragY.coerceAtLeast(0f) }
-                .background(Brush.verticalGradient(listOf(bgTop, Color(0xFF0B0710))))
+                .background(
+                    if (orbit) Brush.verticalGradient(listOf(bgTop.copy(alpha = .55f).compositeOver(Color(0xFF05060B)), Color(0xFF05060B), Color(0xFF020308)))
+                    else Brush.verticalGradient(listOf(bgTop, Color(0xFF0B0710)))
+                )
         ) {
+            if (orbit) com.adabala.naada.ui.components.Starfield()
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 20.dp)) {
                 // Top bar — drag it down to close.
                 Row(
@@ -155,7 +163,8 @@ fun NowPlayingScreen(onClose: () -> Unit) {
                 ) {
                     IconButton(onClick = onClose) { Icon(Icons.Rounded.KeyboardArrowDown, "Close", tint = Color.White, modifier = Modifier.size(32.dp)) }
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("NOW PLAYING", color = Color.White.copy(alpha = .6f), fontSize = 11.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.SemiBold)
+                        if (orbit) com.adabala.naada.ui.components.HudLabel("Now playing", color = LocalNaadaStyle.current.glow)
+                        else Text("NOW PLAYING", color = Color.White.copy(alpha = .6f), fontSize = 11.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.SemiBold)
                         Text(song.album.ifBlank { song.artist }, color = Color.White, style = MaterialTheme.typography.bodyMedium,
                             maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
                     }
@@ -273,16 +282,52 @@ private fun PanelButton(icon: ImageVector, label: String, active: Boolean, onCli
 @Composable
 private fun ArtPanel(song: Song, ui: PlayerUi) {
     val graph = LocalGraph.current
+    val orbit = LocalNaadaStyle.current.orbit
     var dragX by remember { mutableFloatStateOf(0f) }
     val scale by animateFloatAsState(if (ui.isPlaying) 1f else .88f, spring(dampingRatio = .6f), label = "artScale")
+    // Double-tap the art to like: a heart blooms and fades.
+    var heart by remember { mutableIntStateOf(0) }
+    val heartAlpha = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(heart) {
+        if (heart > 0) { heartAlpha.snapTo(1f); heartAlpha.animateTo(0f, tween(900)) }
+    }
+    val likeTap = Modifier.pointerInput(song.id) {
+        detectTapGestures(onDoubleTap = {
+            if (graph.library.library.value.likes.none { it.id == song.id }) graph.library.toggleLike(song)
+            heart++
+        })
+    }
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         val side = minOf(maxWidth, maxHeight) - 8.dp
-        Artwork(
+        if (orbit) {
+            val progress = if (ui.durationMs > 0) ui.positionMs.toFloat() / ui.durationMs else 0f
+            Box(
+                Modifier.size(side).graphicsLayer { translationX = dragX; alpha = 1f - abs(dragX) / 1400f }.scale(scale).then(likeTap)
+                    .pointerInput(song.id + "s") {
+                        detectHorizontalDragGestures(
+                            onDragEnd = {
+                                when { dragX < -180f -> graph.player.next(); dragX > 180f -> graph.player.previous() }
+                                dragX = 0f
+                            },
+                            onDragCancel = { dragX = 0f },
+                        ) { _, d -> dragX += d }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                    drawCircle(Color.White.copy(alpha = .12f), radius = size.minDimension / 2 - 2f,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(1.5f,
+                            pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6f, 10f))))
+                }
+                com.adabala.naada.ui.components.Orb(song.image, ui.isPlaying, progress, side - 24.dp, ringWidth = 4.dp)
+            }
+        } else Artwork(
             song.image,
             Modifier.size(side)
                 .graphicsLayer { translationX = dragX; rotationZ = dragX / 60f; alpha = 1f - abs(dragX) / 1400f }
                 .scale(scale)
                 .shadow(24.dp, RoundedCornerShape(20.dp))
+                .then(likeTap)
                 .pointerInput(song.id) {
                     detectHorizontalDragGestures(
                         onDragEnd = {
@@ -296,6 +341,10 @@ private fun ArtPanel(song: Song, ui: PlayerUi) {
                     ) { _, d -> dragX += d }
                 },
             shape = RoundedCornerShape(20.dp),
+        )
+        if (heartAlpha.value > 0f) Icon(
+            Icons.Rounded.Favorite, null, tint = Color.White.copy(alpha = heartAlpha.value),
+            modifier = Modifier.size(96.dp).scale(1.4f - heartAlpha.value * .4f)
         )
     }
 }
@@ -609,11 +658,13 @@ fun MiniPlayer(onOpen: () -> Unit, onDismiss: () -> Unit) {
     var dragY by remember { mutableFloatStateOf(0f) }
     val progress = if (ui.durationMs > 0) (ui.positionMs.toFloat() / ui.durationMs).coerceIn(0f, 1f) else 0f
 
+    val orbitStyle = LocalNaadaStyle.current.orbit
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (orbitStyle) .94f else 1f),
         shape = RoundedCornerShape(LocalNaadaStyle.current.corner),
-        shadowElevation = 6.dp,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)
+        shadowElevation = if (orbitStyle) 0.dp else 6.dp,
+        border = if (orbitStyle) androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = if (orbitStyle) 14.dp else 8.dp, vertical = 4.dp)
             .graphicsLayer {
                 translationX = dragX
                 translationY = dragY.coerceAtLeast(0f)
@@ -644,8 +695,8 @@ fun MiniPlayer(onOpen: () -> Unit, onDismiss: () -> Unit) {
                 Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = 8.dp, top = 8.dp, bottom = 8.dp, end = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Artwork(song.image, size = 44.dp, shape = RoundedCornerShape(8.dp))
-                Spacer(Modifier.width(10.dp))
+                if (!orbitStyle) { Artwork(song.image, size = 44.dp, shape = RoundedCornerShape(8.dp)); Spacer(Modifier.width(10.dp)) }
+                else Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
                     Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
                     Text(song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

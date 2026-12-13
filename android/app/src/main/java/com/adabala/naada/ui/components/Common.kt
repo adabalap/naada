@@ -135,7 +135,13 @@ fun SectionHeader(title: String, modifier: Modifier = Modifier, action: String? 
         modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 22.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(title, style = SectionTitle, modifier = Modifier.weight(1f))
+        if (com.adabala.naada.ui.theme.LocalNaadaStyle.current.orbit) {
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(6.dp).clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.secondary))
+                Spacer(Modifier.width(8.dp))
+                HudLabel(title, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        } else Text(title, style = SectionTitle, modifier = Modifier.weight(1f))
         if (action != null && onAction != null) TextButton(onClick = onAction) { Text(action) }
     }
 }

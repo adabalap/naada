@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="briefing" android:enabled="true" android:icon="@drawable/sc_briefing"
+        android:shortcutShortLabel="@string/sc_briefing" android:shortcutLongLabel="@string/sc_briefing_long">
+        <intent android:action="android.intent.action.VIEW" android:data="naada://do/briefing"
+            android:targetPackage="com.adabala.naada" android:targetClass="com.adabala.naada.ui.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="resume" android:enabled="true" android:icon="@drawable/sc_resume"
+        android:shortcutShortLabel="@string/sc_resume" android:shortcutLongLabel="@string/sc_resume">
+        <intent android:action="android.intent.action.VIEW" android:data="naada://do/resume"
+            android:targetPackage="com.adabala.naada" android:targetClass="com.adabala.naada.ui.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="liked" android:enabled="true" android:icon="@drawable/sc_liked"
+        android:shortcutShortLabel="@string/sc_liked" android:shortcutLongLabel="@string/sc_liked_long">
+        <intent android:action="android.intent.action.VIEW" android:data="naada://do/liked"
+            android:targetPackage="com.adabala.naada" android:targetClass="com.adabala.naada.ui.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="focus" android:enabled="true" android:icon="@drawable/sc_focus"
+        android:shortcutShortLabel="@string/sc_focus" android:shortcutLongLabel="@string/sc_focus_long">
+        <intent android:action="android.intent.action.VIEW" android:data="naada://do/focus"
+            android:targetPackage="com.adabala.naada" android:targetClass="com.adabala.naada.ui.MainActivity" />
+    </shortcut>
+</shortcuts>

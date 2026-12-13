@@ -88,16 +88,20 @@ import com.adabala.naada.ui.components.LocalTabReselect
 import kotlinx.coroutines.flow.MutableSharedFlow
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.outlined.Lightbulb
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.outlined.Person
+import kotlinx.coroutines.launch
 import com.adabala.naada.ui.screens.UserPlaylistScreen
 
 private data class Tab(val route: String, val label: String, val icon: ImageVector, val selectedIcon: ImageVector)
 
 private val tabs = listOf(
     Tab("home", "Home", Icons.Outlined.Home, Icons.Rounded.Home),
-    Tab("search", "Search", Icons.Outlined.Search, Icons.Rounded.Search),
-    Tab("podcasts", "Podcasts", Icons.Outlined.Podcasts, Icons.Rounded.Podcasts),
-    Tab("trivia", "Trivia", Icons.Outlined.Lightbulb, Icons.Rounded.Lightbulb),
+    Tab("explore", "Explore", Icons.Outlined.Explore, Icons.Rounded.Explore),
     Tab("library", "Library", Icons.Outlined.LibraryMusic, Icons.Rounded.LibraryMusic),
+    Tab("you", "You", Icons.Outlined.Person, Icons.Rounded.Person),
 )
 private val tabRoutes = tabs.map { it.route }.toSet()
 
@@ -114,6 +118,8 @@ fun NaadaRoot(
     val nav = remember(nc) { Nav(nc) }
     val ui by graph.player.ui.collectAsState()
     var showPlayer by rememberSaveable { mutableStateOf(false) }
+    var playerOnQueue by remember { mutableStateOf(false) }
+    val style = com.adabala.naada.ui.theme.LocalNaadaStyle.current
     var currentTab by rememberSaveable { mutableStateOf("home") }
     val reselect = remember { MutableSharedFlow<String>(extraBufferCapacity = 1) }
     var undo by remember { mutableStateOf<SavedQueue?>(null) }
@@ -135,7 +141,11 @@ fun NaadaRoot(
     LaunchedEffect(sharedId) {
         if (sharedId != null) {
             showPlayer = false
-            runCatching { if (sharedId.startsWith("listen:")) nav.listen(sharedId.removePrefix("listen:")) else nav.shared(sharedId) }
+            when {
+                sharedId.startsWith("do:") -> runShortcut(sharedId.removePrefix("do:"), graph, nav, context) { showPlayer = true }
+                sharedId.startsWith("listen:") -> runCatching { nav.listen(sharedId.removePrefix("listen:")) }
+                else -> runCatching { nav.shared(sharedId) }
+            }
             onSharedOpened()
         }
     }
@@ -148,6 +158,7 @@ fun NaadaRoot(
     CompositionLocalProvider(LocalNav provides nav, LocalTabReselect provides reselect) {
         Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize()) {
+                com.adabala.naada.ui.components.Starfield()
                 val backStack by nc.currentBackStackEntryAsState()
                 val route = backStack?.destination?.route
                 // Landing on a tab's main screen (by back, deep link…) makes it the current tab.
@@ -169,6 +180,9 @@ fun NaadaRoot(
                         ) {
                             composable("home") { HomeScreen() }
                             composable("search") { SearchScreen() }
+                            composable("explore") { com.adabala.naada.ui.screens.ExploreScreen() }
+                            composable("you") { com.adabala.naada.ui.screens.YouScreen() }
+                            composable("focus") { com.adabala.naada.ui.screens.FocusScreen() }
                             composable("library") { LibraryScreen() }
                             composable("album/{id}") { AlbumScreen(it.arg("id")) }
                             composable("artist/{id}") { ArtistScreen(it.arg("id")) }
@@ -213,7 +227,32 @@ fun NaadaRoot(
                         })
                     }
 
-                    NavigationBar(tonalElevation = 0.dp, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    fun selectTab(target: String) {
+                        showPlayer = false
+                        val selected = currentTab == target
+                        when {
+                            selected && route == target -> reselect.tryEmit(target)
+                            selected && nc.popBackStack(target, inclusive = false) -> Unit
+                            else -> { currentTab = target; nav.tab(target) }
+                        }
+                    }
+                    if (style.orbit) com.adabala.naada.ui.components.OrbDock(
+                        items = tabs.map { com.adabala.naada.ui.components.DockItem(it.route, it.label, if (currentTab == it.route) it.selectedIcon else it.icon) },
+                        current = currentTab,
+                        onSelect = ::selectTab,
+                        art = ui.song?.image,
+                        playing = ui.isPlaying,
+                        progress = if (ui.durationMs > 0) ui.positionMs.toFloat() / ui.durationMs else 0f,
+                        onOrb = {
+                            if (ui.song != null) { playerOnQueue = false; showPlayer = true }
+                            else {
+                                val recent = graph.library.recentSongs(30)
+                                if (recent.isNotEmpty()) graph.player.play(recent.shuffled(), 0) else selectTab("explore")
+                            }
+                        },
+                        onOrbLong = { if (ui.song != null) { playerOnQueue = true; showPlayer = true } },
+                        onSkip = { next -> if (next) graph.player.next() else graph.player.previous() },
+                    ) else NavigationBar(tonalElevation = 0.dp, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                         tabs.forEach { tab ->
                             val selected = currentTab == tab.route
                             NavigationBarItem(
@@ -249,9 +288,25 @@ fun NaadaRoot(
                     exit = slideOutVertically(tween(260)) { it } + fadeOut(),
                     modifier = Modifier.align(Alignment.BottomCenter),
                 ) {
-                    NowPlayingScreen(onClose = { showPlayer = false })
+                    NowPlayingScreen(onClose = { showPlayer = false }, startOnQueue = playerOnQueue)
                 }
             }
+        }
+    }
+}
+
+/** Home-screen shortcuts: long-press the app icon. */
+private fun runShortcut(what: String, graph: com.adabala.naada.AppGraph, nav: Nav, context: android.content.Context, openPlayer: () -> Unit) {
+    graph.scope.launch {
+        when (what) {
+            "briefing" -> { if (graph.player.awaitReady()) com.adabala.naada.ui.screens.playMyBriefing(graph, context) }
+            "resume" -> { if (graph.player.awaitReady()) { graph.player.resume(); openPlayer() } }
+            "liked" -> {
+                val likes = graph.library.library.value.likes
+                if (likes.isEmpty()) toast(context, "No liked songs yet")
+                else if (graph.player.awaitReady()) { graph.player.play(likes, shuffle = true); openPlayer() }
+            }
+            "focus" -> nav.focus()
         }
     }
 }

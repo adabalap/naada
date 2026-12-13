@@ -101,7 +101,6 @@ fun HomeScreen() {
     val lang = profiles.current?.lang?.takeIf { it.isNotEmpty() } ?: settings.homeLang
     val home = rememberLoader(lang, settings.serverUrl, settings.token, profiles.active) { graph.api.home(lang) }
     val recent = remember(lib.history) { graph.library.recentSongs(16) }
-    var profileMenu by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val update by graph.updater.state.collectAsState()
     val mixes by graph.mixes.mixes.collectAsState()
@@ -118,7 +117,10 @@ fun HomeScreen() {
             item {
                 Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("నాద · ${greeting()}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        if (com.adabala.naada.ui.theme.LocalNaadaStyle.current.orbit)
+                            com.adabala.naada.ui.components.HudLabel("నాద · ${greeting()} · " +
+                                java.time.LocalTime.now().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")))
+                        else Text("నాద · ${greeting()}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                         Text(
                             profiles.current?.let { "Hi, ${it.name.substringBefore(' ')}" } ?: "What's playing today?",
                             style = MaterialTheme.typography.headlineMedium, maxLines = 1,
@@ -126,7 +128,7 @@ fun HomeScreen() {
                         )
                     }
                     val me = profiles.current
-                    Box(Modifier.clip(CircleShape).clickable { profileMenu = true }.padding(4.dp)) {
+                    Box(Modifier.clip(CircleShape).clickable { nav.tab("you") }.padding(4.dp)) {
                         if (me != null) Avatar(me.name, me.color, 40.dp)
                         else Icon(Icons.Rounded.AccountCircle, "Profile & settings", Modifier.size(40.dp))
                     }
@@ -164,7 +166,6 @@ fun HomeScreen() {
         // Home has only a handful of (tall) sections, so show ↑ after the first two.
         ScrollToTopButton(listState, tab = "home", afterItems = 2)
     }
-    if (profileMenu) ProfileMenuSheet(onDismiss = { profileMenu = false })
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -301,7 +302,7 @@ private fun MadeForYouShelf(mixes: List<com.adabala.naada.data.Mix>) {
     }
 }
 
-private fun syncLabel(s: com.adabala.naada.data.SyncState) = when (s) {
+internal fun syncLabel(s: com.adabala.naada.data.SyncState) = when (s) {
     com.adabala.naada.data.SyncState.Idle -> "Library synced"
     com.adabala.naada.data.SyncState.Syncing -> "Syncing…"
     com.adabala.naada.data.SyncState.Offline -> "Offline — will sync later"
