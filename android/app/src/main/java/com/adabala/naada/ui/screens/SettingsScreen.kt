@@ -343,11 +343,7 @@ fun TriviaScreen() {
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 8.dp)) {
-            Text("Trivia", style = MaterialTheme.typography.headlineMedium)
-            Text("Stories and questions from the songs you've been playing",
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        com.adabala.naada.ui.components.BackTitle("Trivia", "Stories and questions from the songs you've been playing")
         when (val s = l.state) {
             is Load.Loading -> LoadingBox()
             is Load.Failed -> MessageBox("Couldn't load trivia", s.message, action = "Retry", onAction = l.reload)

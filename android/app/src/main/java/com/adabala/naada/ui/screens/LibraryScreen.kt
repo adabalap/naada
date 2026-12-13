@@ -264,7 +264,7 @@ private fun QuickTile(title: String, subtitle: String, icon: ImageVector, brush:
  */
 @Composable
 fun PlaylistMosaic(images: List<String>, size: androidx.compose.ui.unit.Dp = 56.dp, mixed: Boolean = false) {
-    val distinct = images.filter { it.isNotBlank() }.distinct()
+    val distinct = images.filter { !com.adabala.naada.ui.components.isPlaceholderArt(it) }.distinct()
     val imgs = when {
         mixed -> distinct.take(4)
         distinct.size >= 4 -> distinct.take(4)

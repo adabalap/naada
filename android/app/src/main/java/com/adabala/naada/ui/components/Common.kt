@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Favorite
@@ -92,12 +93,19 @@ fun Artwork(
             tint = Color.White.copy(alpha = .5f),
             modifier = Modifier.align(Alignment.Center).size(28.dp)
         )
-        if (url.isNotEmpty()) {
+        if (!isPlaceholderArt(url)) {
+            // Big covers are asked for at 500×500; a few items only exist small — fall back
+            // to the original size, and if that fails too the gradient underneath stays.
+            var model by remember(url) { mutableStateOf(https(url)) }
             AsyncImage(
-                model = https(url),
+                model = model,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
+                onError = {
+                    val smaller = model.replace("500x500", "150x150")
+                    if (smaller != model) model = smaller
+                },
             )
         }
     }
@@ -329,4 +337,26 @@ fun MessageBox(
             FilledTonalButton(onClick = onAction) { Text(action) }
         }
     }
+}
+
+
+/** Title row for pushed screens: ← plus the title, so there's always a visible way out. */
+@Composable
+fun BackTitle(title: String, subtitle: String? = null, actions: @Composable () -> Unit = {}) {
+    val nav = com.adabala.naada.ui.LocalNav.current
+    Row(Modifier.fillMaxWidth().padding(end = 8.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = nav::back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
+        actions()
+    }
+}
+
+/** JioSaavn's stand-in images (blank or "default" art) — show our own cover instead. */
+fun isPlaceholderArt(url: String): Boolean {
+    val u = url.lowercase()
+    return u.isBlank() || "default" in u || "placeholder" in u || "/_i/" in u || u.endsWith(".svg")
 }

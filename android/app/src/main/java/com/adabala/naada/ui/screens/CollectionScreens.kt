@@ -47,6 +47,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -224,6 +225,27 @@ fun CollectionScaffold(
         if (selecting) item { Spacer(Modifier.height(120.dp)) }
     }
     if (!selecting) ScrollToTopButton(listState)
+    // Once the big header scrolls off, a slim bar keeps ← title ▶ in reach.
+    val pinned by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 600 } }
+    androidx.compose.animation.AnimatedVisibility(
+        visible = pinned && !selecting, modifier = Modifier.align(Alignment.TopCenter),
+        enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { -it / 2 },
+        exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutVertically { -it / 2 },
+    ) {
+        Row(
+            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = .97f))
+                .statusBarsPadding().padding(start = 4.dp, end = 8.dp, top = 2.dp, bottom = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = nav::back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+            Artwork(image.ifEmpty { songs.firstOrNull()?.image.orEmpty() }, size = 32.dp, shape = RoundedCornerShape(6.dp))
+            Spacer(Modifier.width(10.dp))
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (songs.isNotEmpty()) FilledIconButton(onClick = { graph.player.play(songs, 0) }, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Rounded.PlayArrow, "Play")
+            }
+        }
+    }
     if (selecting) SelectionBar(
         songs.filter { it.id in selected }, total = songs.size, userPlaylistId = userPlaylistId,
         modifier = Modifier.align(Alignment.BottomCenter),

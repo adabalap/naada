@@ -132,7 +132,7 @@ fun SearchScreen() {
     }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Text("Search", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(start = 20.dp, top = 12.dp, bottom = 8.dp))
+        com.adabala.naada.ui.components.BackTitle("Search")
         OutlinedTextField(
             value = query, onValueChange = { query = it },
             placeholder = { Text("Songs, albums, artists, movies") },

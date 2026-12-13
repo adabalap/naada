@@ -195,6 +195,7 @@ fun NaadaRoot(
                             composable("explore") { com.adabala.naada.ui.screens.ExploreScreen() }
                             composable("you") { com.adabala.naada.ui.screens.YouScreen() }
                             composable("focus") { com.adabala.naada.ui.screens.FocusScreen() }
+                            composable("ringtone") { com.adabala.naada.ui.screens.RingtoneScreen() }
                             composable("library") { LibraryScreen() }
                             composable("album/{id}") { AlbumScreen(it.arg("id")) }
                             composable("artist/{id}") { ArtistScreen(it.arg("id")) }

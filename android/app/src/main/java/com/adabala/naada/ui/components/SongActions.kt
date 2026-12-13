@@ -38,6 +38,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -125,6 +126,7 @@ fun SongActionsSheet(
                     close { graph.listen.suggest(song) { msg -> toast(context, msg) } }
                 }
             }
+            if (!song.isPodcast) Action(Icons.Rounded.NotificationsActive, "Make a ringtone") { close { nav.ringtone(song) } }
             Action(Icons.Rounded.Share, "Share") { sharing = true }
         }
     }

@@ -69,6 +69,7 @@ class Nav(private val nc: NavHostController) {
     fun search() = go("search")
     fun podcasts() = go("podcasts")
     fun focus() = go("focus")
+    fun ringtone(song: com.adabala.naada.data.Song) { com.adabala.naada.playback.RingtoneTarget.song = song; go("ringtone") }
 
     /** Switch to a main section, keeping each section's own history. */
     fun tab(route: String) {

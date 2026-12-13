@@ -136,11 +136,7 @@ fun PodcastsScreen() {
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
             item {
-                Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) {
-                    Text("Podcasts", style = MaterialTheme.typography.headlineMedium)
-                    Text("Shows and talks — kept separate from your music",
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                com.adabala.naada.ui.components.BackTitle("Podcasts", "Shows and talks — kept separate from your music")
             }
             if (!searching) item { BriefingCard() }
             item {
