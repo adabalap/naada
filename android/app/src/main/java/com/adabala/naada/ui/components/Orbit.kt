@@ -14,6 +14,10 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -270,7 +274,7 @@ fun NowIsland(
             Row(
                 Modifier.fillMaxWidth().height(64.dp)
                     .pointerInput(title) {
-                        androidx.compose.foundation.gestures.detectDragGestures(
+                        detectDragGestures(
                             onDragEnd = {
                                 when {
                                     kotlin.math.abs(dx) > kotlin.math.abs(dy) && dx < -120f -> { onSkip(true); haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
@@ -298,12 +302,12 @@ fun NowIsland(
                 androidx.compose.material3.IconButton(onClick = onPlayPause) {
                     if (buffering && !playing) androidx.compose.material3.CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
                     else Box(Modifier.size(40.dp).clip(CircleShape).background(cs.primary), contentAlignment = Alignment.Center) {
-                        Icon(if (playing) androidx.compose.material.icons.Icons.Rounded.Pause else androidx.compose.material.icons.Icons.Rounded.PlayArrow,
+                        Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                             "Play/pause", tint = cs.onPrimary, modifier = Modifier.size(26.dp))
                     }
                 }
                 androidx.compose.material3.IconButton(onClick = { onSkip(true) }) {
-                    Icon(androidx.compose.material.icons.Icons.Rounded.SkipNext, "Next", tint = cs.onSurface)
+                    Icon(Icons.Rounded.SkipNext, "Next", tint = cs.onSurface)
                 }
             }
             Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp).height(1.dp).background(cs.outlineVariant))

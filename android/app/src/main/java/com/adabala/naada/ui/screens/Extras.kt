@@ -28,6 +28,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -244,7 +245,7 @@ private fun SongPickerSheet(onDismiss: () -> Unit, onPick: (com.adabala.naada.da
             androidx.compose.material3.OutlinedTextField(
                 value = q, onValueChange = { q = it }, singleLine = true,
                 placeholder = { Text("Song, film or artist") },
-                leadingIcon = { Icon(androidx.compose.material.icons.Icons.Rounded.Search, null) },
+                leadingIcon = { Icon(Icons.Rounded.Search, null) },
                 shape = RoundedCornerShape(28.dp),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
             )
@@ -270,7 +271,7 @@ private fun PlaylistPickerSheet(playlists: List<com.adabala.naada.data.UserPlayl
             Text("Choose a playlist", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 20.dp))
             androidx.compose.material3.OutlinedTextField(
                 value = q, onValueChange = { q = it }, singleLine = true, placeholder = { Text("Find a playlist") },
-                leadingIcon = { Icon(androidx.compose.material.icons.Icons.Rounded.Search, null) },
+                leadingIcon = { Icon(Icons.Rounded.Search, null) },
                 shape = RoundedCornerShape(28.dp),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
             )
