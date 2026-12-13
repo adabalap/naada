@@ -57,16 +57,13 @@ import com.adabala.naada.ui.theme.LocalNaadaStyle
 import com.adabala.naada.ui.toast
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Radio
-import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -74,12 +71,10 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.text.style.TextDecoration
-import com.adabala.naada.data.TopicItem
 import com.adabala.naada.playback.BriefSegment
 import com.adabala.naada.ui.components.DragGrip
 import com.adabala.naada.ui.components.ReorderState
@@ -100,7 +95,6 @@ private suspend fun playMyBriefing(graph: AppGraph, context: android.content.Con
                 val prefs = graph.podcasts.prefs.value
                 val music = if (prefs.briefingThenMusic) graph.library.recentSongs(20).shuffled() else emptyList()
                 graph.player.playBriefing(r.items, music)
-                graph.podcasts.markHeard(r.heardKeys)
                 val skipped = if (r.skipped.isNotEmpty()) " · ${r.skipped.size} had nothing new" else ""
                 toast(context, "Playing ${r.items.size} item${if (r.items.size == 1) "" else "s"}$skipped")
             }
@@ -153,7 +147,6 @@ fun BriefingCard(modifier: Modifier = Modifier) {
     }
 }
 
-private val TOPIC_IDEAS = listOf("Citizens Bank", "JPMorgan Chase", "RBI", "Sensex", "Hyderabad", "ISRO", "Indian cricket", "Tollywood")
 private val MUTE_LANGS = listOf("te" to "Telugu", "hi" to "Hindi", "ta" to "Tamil", "en" to "English")
 
 /** Your briefing: what plays, in which order, what's muted. */
@@ -172,7 +165,7 @@ fun BriefingSetupScreen() {
     val mutedLangs = prefs.mutedLangs[key].orEmpty()
     val all = rememberLoader("briefing-all") { graph.api.briefingSources("") }
     val statusById = (all.state as? Load.Ready)?.value?.sources.orEmpty().associateBy { it.id }
-    var adding by remember { mutableStateOf<String?>(null) }   // "source" | "topic"
+    var adding by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
 
     // First visit: start from the server's picks. Older lineups: fill in names and languages.
@@ -215,7 +208,7 @@ fun BriefingSetupScreen() {
         LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 32.dp)) {
             item {
                 Text(
-                    "News bulletins from public broadcasters, plus spoken headlines for the topics you follow — only what's new since you last listened.",
+                    "Today's bulletins from public broadcasters, played in your order. Mute what you don't want today; it stays in the list.",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
                 )
@@ -246,16 +239,12 @@ fun BriefingSetupScreen() {
                 )
             }
             if (rows.isEmpty()) item {
-                Text("Nothing here yet — add a bulletin or a topic below.", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Text("Nothing here yet — add a bulletin below.", color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(20.dp))
             }
             item {
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { adding = "source" }) { Icon(Icons.Rounded.Radio, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Bulletin") }
-                    OutlinedButton(onClick = { adding = "topic" }) { Icon(Icons.Rounded.Tag, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Topic") }
-                    if (lineup.none { it.kind == "quakes" }) OutlinedButton(onClick = {
-                        graph.podcasts.setLineup(key, lineup + BriefSegment("quakes", "quakes", "Earthquakes", "en"))
-                    }) { Text("Earthquakes") }
+                    OutlinedButton(onClick = { adding = "source" }) { Icon(Icons.Rounded.Radio, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Add a bulletin") }
                 }
             }
             item {
@@ -264,22 +253,9 @@ fun BriefingSetupScreen() {
                     Switch(checked = prefs.briefingThenMusic, onCheckedChange = { graph.podcasts.setBriefingThenMusic(it) })
                 }
             }
-            item { QuakeAlertsCard() }
-            item {
-                Text(
-                    "Topic updates are real headlines with their publisher (via Google News), read aloud by your phone's voice — not rewritten by AI. Earthquakes come from the US Geological Survey.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(20.dp)
-                )
-            }
         }
     }
 
-    if (adding == "topic") AddTopicDialog(onDismiss = { adding = null }) { q ->
-        if (lineup.none { it.kind == "topic" && it.id.equals(q, ignoreCase = true) })
-            graph.podcasts.setLineup(key, lineup + BriefSegment("topic", q, q, "en"))
-        adding = null
-    }
     if (adding == "source") ModalBottomSheet(onDismissRequest = { adding = null }) {
         val sources = (all.state as? Load.Ready)?.value?.sources.orEmpty()
             .filter { s -> lineup.none { it.kind == "source" && it.id == s.id } }
@@ -308,27 +284,19 @@ private fun SegmentRow(
     seg: BriefSegment, index: Int, reorder: ReorderState<BriefSegment>, status: BriefingSource?,
     langMuted: Boolean, onMute: () -> Unit, onRemove: () -> Unit,
 ) {
-    val graph = LocalGraph.current
-    val context = LocalContext.current
     val off = seg.muted || langMuted
-    var open by remember { mutableStateOf(false) }
-    var preview by remember { mutableStateOf<List<TopicItem>?>(null) }
-    LaunchedEffect(open) {
-        if (open && seg.kind == "topic" && preview == null)
-            preview = runCatching { graph.api.briefingTopic(seg.id, 0).items }.getOrDefault(emptyList())
-    }
     Column(
         reorder.rowModifier(index).fillMaxWidth()
             .background(if (reorder.dragging == index) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.background)
     ) {
         Row(
-            Modifier.fillMaxWidth().clickable(enabled = seg.kind == "topic") { open = !open }.padding(start = 12.dp, top = 4.dp, bottom = 4.dp),
+            Modifier.fillMaxWidth().padding(start = 12.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("${index + 1}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary.copy(alpha = if (off) .4f else 1f),
                 modifier = Modifier.width(22.dp))
             Icon(
-                when (seg.kind) { "topic" -> Icons.Rounded.Tag; "quakes" -> Icons.Rounded.Public; else -> Icons.Rounded.Radio },
+                Icons.Rounded.Radio,
                 null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (off) .4f else 1f)
             )
             Spacer(Modifier.width(10.dp))
@@ -339,8 +307,6 @@ private fun SegmentRow(
                 val sub = when {
                     langMuted -> "Skipped · ${langName(seg.language)} is muted"
                     seg.muted -> "Muted"
-                    seg.kind == "topic" -> "Headlines · tap to preview"
-                    seg.kind == "quakes" -> "Magnitude ${graph.podcasts.prefs.value.quakeMin}+ worldwide, smaller near you"
                     status != null -> "${status.publisher} · ${langName(status.lang)} · " + statusLine(status)
                     else -> langName(seg.language)
                 }
@@ -354,79 +320,6 @@ private fun SegmentRow(
             IconButton(onClick = onRemove) { Icon(Icons.Rounded.Close, "Remove", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
             DragGrip(reorder, index, MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (open) Column(Modifier.padding(start = 64.dp, end = 16.dp, bottom = 8.dp)) {
-            when (val p = preview) {
-                null -> Text("Checking the news…", style = MaterialTheme.typography.bodySmall)
-                else -> if (p.isEmpty()) Text("No headlines in the last day and a half.", style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                else p.forEach { item ->
-                    Column(Modifier.fillMaxWidth().clickable {
-                        runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(item.url))) }
-                    }.padding(vertical = 4.dp)) {
-                        Text(item.title, style = MaterialTheme.typography.bodyMedium)
-                        Text(item.source, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable
-private fun AddTopicDialog(onDismiss: () -> Unit, onAdd: (String) -> Unit) {
-    var q by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Follow a topic") },
-        text = {
-            Column {
-                OutlinedTextField(value = q, onValueChange = { q = it.take(60) }, singleLine = true,
-                    placeholder = { Text("A company, place, team, event…") }, modifier = Modifier.fillMaxWidth())
-                Spacer(Modifier.height(10.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    TOPIC_IDEAS.forEach { idea -> SuggestionChip(onClick = { q = idea }, label = { Text(idea) }) }
-                }
-            }
-        },
-        confirmButton = { TextButton(enabled = q.trim().length >= 2, onClick = { onAdd(q.trim()) }) { Text("Add") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
-}
-
-@Composable
-private fun QuakeAlertsCard() {
-    val graph = LocalGraph.current
-    val context = LocalContext.current
-    val prefs by graph.podcasts.prefs.collectAsState()
-    var near by remember { mutableStateOf(prefs.quakeNear) }
-    Column(
-        Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(14.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Earthquake alerts", style = MaterialTheme.typography.titleMedium)
-                Text("A notification for big earthquakes, any time — not just in your briefing",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Switch(checked = prefs.quakeAlerts, onCheckedChange = { on ->
-                graph.podcasts.setQuakeAlerts(on)
-                com.adabala.naada.playback.QuakeWatch.schedule(context, on)
-            })
-        }
-        Spacer(Modifier.height(8.dp))
-        Text("Worldwide, magnitude", style = MaterialTheme.typography.labelLarge)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf(5.5, 6.0, 6.5, 7.0).forEach { m ->
-                FilterChip(selected = prefs.quakeMin == m, onClick = { graph.podcasts.setQuakeAlerts(prefs.quakeAlerts, min = m) },
-                    label = { Text("$m+") })
-            }
-        }
-        OutlinedTextField(
-            value = near, onValueChange = { near = it; graph.podcasts.setQuakeAlerts(prefs.quakeAlerts, near = it) },
-            label = { Text("Closer to home (smaller ones too)") }, singleLine = true, modifier = Modifier.fillMaxWidth()
-        )
     }
 }
 

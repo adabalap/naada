@@ -151,7 +151,6 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val app = context.applicationContext as NaadaApp
         AlarmScheduler.schedule(context, app.graph.routine.routine.value)
-        QuakeWatch.schedule(context, app.graph.podcasts.prefs.value.quakeAlerts)
     }
 }
 
@@ -169,7 +168,7 @@ object RoutineRunner {
             else -> emptyList()
         }
         val news: List<Song> = if (!r.briefing) emptyList() else runCatching {
-            g.buildBriefing().also { g.podcasts.markHeard(it.heardKeys) }.items
+            g.buildBriefing().items
         }.getOrDefault(emptyList())
         val music = if (r.music) g.library.recentSongs(25).shuffled() else emptyList()
         val queue = (opening + news + music).distinctBy { it.id }

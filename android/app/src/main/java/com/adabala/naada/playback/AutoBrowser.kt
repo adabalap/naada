@@ -97,7 +97,7 @@ class AutoBrowser(private val graph: AppGraph) {
             when {
                 id == BRIEFING -> {
                     val songs = runCatching {
-                        graph.buildBriefing().also { graph.podcasts.markHeard(it.heardKeys) }.items
+                        graph.buildBriefing().items
                     }.getOrDefault(emptyList())
                     return (songs + graph.library.recentSongs(20).shuffled()).takeIf { it.isNotEmpty() }?.let { it to 0 }
                 }
