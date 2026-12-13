@@ -238,6 +238,7 @@ data class SharedPlaylist(
 @Serializable data class ShareResponse(val id: String = "", val url: String = "")
 
 @Serializable data class RevResponse(val rev: Long = 0, val id: String = "")
+@Serializable data class RepairArtResponse(val fixed: Int = 0, val checked: Int = 0)
 
 /** A change made while offline (or not yet confirmed by the server). */
 @Serializable

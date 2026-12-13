@@ -485,10 +485,16 @@ def build_fresh(lang):
         raw = d.get("data") or d.get("_list") or d.get("albums") or []
         if isinstance(raw, dict):
             raw = raw.get("data") or raw.get("albums") or []
-        albums = [a for a in raw if isinstance(a, dict) and (a.get("albumid") or a.get("id"))][:40]
+        def album_id(a):
+            # Singles in this list are type "song" with a SONG id — use their album id.
+            t = (a.get("type") or "album").lower()
+            if t == "song":
+                return str((a.get("more_info") or {}).get("album_id") or "")
+            return str(a.get("albumid") or a.get("id") or "") if t == "album" else ""
+        albums = [a for a in raw if isinstance(a, dict) and album_id(a)][:40]
 
         def details(a):
-            aid = a.get("albumid") or a.get("id")
+            aid = album_id(a)
             key = f"album:{aid}"
             c = _db()
             try:
@@ -539,7 +545,7 @@ def build_fresh(lang):
         singles.sort(key=lambda t: t.get("released") or "", reverse=True)
         new_albums.sort(key=lambda a: a.get("released") or "", reverse=True)
         out = {"lang": lang, "updated_at": time.time(), "singles": singles[:40], "albums": new_albums[:20]}
-        _kv_put(conn, f"fresh2:{lang}", out)
+        _kv_put(conn, f"fresh3:{lang}", out)
         return out
     finally:
         conn.close()
@@ -550,7 +556,7 @@ def fresh():
     lang = (request.args.get("lang") or "telugu").lower()
     conn = _db()
     try:
-        data = _kv_get(conn, f"fresh2:{lang}", FRESH_TTL)
+        data = _kv_get(conn, f"fresh3:{lang}", FRESH_TTL)
     finally:
         conn.close()
     if data is None or request.args.get("refresh") == "1":

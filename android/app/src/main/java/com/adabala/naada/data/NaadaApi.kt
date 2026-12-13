@@ -96,6 +96,9 @@ class NaadaApi(private val settings: SettingsStore, private val profiles: Profil
     suspend fun podEpisodes(feedId: String, feedUrl: String): PodEpisodes =
         get("pod/episodes", ser(), mapOf("feed_id" to feedId, "feed_url" to feedUrl))
 
+    /** Server refreshes blank or dead covers on your saved songs (order untouched). */
+    suspend fun repairArt(): RepairArtResponse = send("library/repair_art", "POST", "{}", ser())
+
     suspend fun appLatest(): AppRelease = get("app/latest", ser())
     suspend fun monthStats(month: String): MonthStats = get("library/stats", ser(), mapOf("month" to month))
 

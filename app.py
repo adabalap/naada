@@ -465,6 +465,22 @@ def _songs_from_playlist(data):
         raw = raw.get("list") or raw.get("songs") or []
     return [norm(s) for s in raw if isinstance(s, dict)]
 
+def album_id_of(item):
+    """The real album id for an entry in an album list.
+
+    JioSaavn's album lists mix in singles: those entries are type "song" and
+    their "id" is the SONG id. Asking for an album with a song id returns an
+    unrelated album (tapping "Proof of Love" opened "Eat.Sleep.Joke.Repeat").
+    For songs, use the album id from more_info; skip anything else that
+    isn't an album."""
+    t = (item.get("type") or "album").lower()
+    mi = item.get("more_info") or {}
+    if t == "song":
+        return str(mi.get("album_id") or "")
+    if t != "album":
+        return ""
+    return str(item.get("albumid") or item.get("id") or "")
+
 def _albums_from_response(data):
     """content.getAlbums returns albums under varying keys; normalise."""
     if not isinstance(data, dict):
@@ -476,7 +492,7 @@ def _albums_from_response(data):
     for a in raw:
         if not isinstance(a, dict):
             continue
-        aid = a.get("albumid") or a.get("id") or ""
+        aid = album_id_of(a)
         if not aid:
             continue
         out.append({"id": aid, "title": a.get("title",""),
@@ -694,6 +710,33 @@ def _resolve_song(song_id):
     song, _err = _fetch_song(song_id)
     return song
 
+
+@app.route("/api/songs/art", methods=["POST"])
+def songs_art():
+    """Fresh cover art for up to 200 song ids: {"art": {id: image}}.
+    Only ids JioSaavn confirms come back."""
+    ids = [str(i).strip() for i in ((request.get_json(silent=True) or {}).get("ids") or [])
+           if str(i).strip() and not str(i).startswith("pod:")][:200]
+    return jsonify({"art": fetch_art(ids)})
+
+def fetch_art(ids):
+    """{song_id: current cover} for the ids JioSaavn knows (40 per call)."""
+    art = {}
+    for k in range(0, len(ids), 40):
+        chunk = ids[k:k + 40]
+        d = saavn({"__call": "song.getDetails", "pids": ",".join(chunk)}, timeout=15)
+        if "_error" in d:
+            continue
+        items = []
+        if isinstance(d.get("songs"), list):
+            items = d["songs"]
+        else:
+            for v in d.values():
+                items.extend(v if isinstance(v, list) else [v])
+        for it in items:
+            if isinstance(it, dict) and it.get("id") in chunk and it.get("image"):
+                art[it["id"]] = hi_res(it["image"])
+    return art
 
 @app.route("/api/song/<song_id>")
 def song_detail(song_id):
@@ -1205,7 +1248,7 @@ register_hits(app, saavn, norm, _chart_songs, BASE_DIR, log)
 
 from api_v1 import register_v1, user_token_valid
 register_v1(app, BASE_DIR, _resolve_song,
-            lambda: bool(CONFIG.get("gemini_api_key")))
+            lambda: bool(CONFIG.get("gemini_api_key")), fetch_art=fetch_art)
 _user_token_check = user_token_valid
 
 # ── Request logging middleware ─────────────────────────────────────────────

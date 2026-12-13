@@ -50,6 +50,7 @@ _DB_PATH = None
 _schema_lock = threading.Lock()
 _schema_ready = False
 _resolve_song = None        # injected: fn(song_id) -> dict | None
+_fetch_art = None           # injected: fn([song_id]) -> {song_id: image}
 _ai_enabled = None          # injected: fn() -> bool
 
 
@@ -1239,10 +1240,52 @@ text-decoration:none;font-weight:600}}code{{font-size:28px;letter-spacing:6px;co
 then enter the code under Listen together.</p></div></body></html>""", mimetype="text/html")
 
 
-def register_v1(app, base_dir, resolve_song, ai_enabled):
+@bp.route("/library/repair_art", methods=["POST"])
+def library_repair_art():
+    """Refresh cover art on saved songs (playlists and likes) in place.
+
+    Some saved songs carry a blank or dead cover URL. This asks JioSaavn for
+    the current cover and rewrites just the image — playlist order, names and
+    'recently changed' dates are untouched. Returns how many songs changed."""
+    err = _need_user()
+    if err:
+        return err
+    if not _fetch_art:
+        return jsonify({"fixed": 0})
+    conn, uid = _db(), _uid()
+    pl_rows = conn.execute(
+        "SELECT ps.playlist_id, ps.pos, ps.song_id, ps.song_json FROM playlist_songs ps "
+        "JOIN playlists p ON p.id = ps.playlist_id WHERE p.user_id=?", (uid,)).fetchall()
+    like_rows = conn.execute("SELECT song_id, song_json FROM likes WHERE user_id=?", (uid,)).fetchall()
+    ids = sorted({r["song_id"] for r in list(pl_rows) + list(like_rows) if not str(r["song_id"]).startswith("pod:")})[:600]
+    art = _fetch_art(ids) if ids else {}
+    fixed = 0
+    with conn:
+        for r in pl_rows:
+            new = art.get(r["song_id"])
+            s = json.loads(r["song_json"])
+            if new and s.get("image") != new:
+                s["image"] = new
+                conn.execute("UPDATE playlist_songs SET song_json=? WHERE playlist_id=? AND pos=?",
+                             (json.dumps(s), r["playlist_id"], r["pos"]))
+                fixed += 1
+        for r in like_rows:
+            new = art.get(r["song_id"])
+            s = json.loads(r["song_json"])
+            if new and s.get("image") != new:
+                s["image"] = new
+                conn.execute("UPDATE likes SET song_json=? WHERE user_id=? AND song_id=?", (json.dumps(s), uid, r["song_id"]))
+                fixed += 1
+        if fixed:
+            _bump_rev(conn, uid)
+    return jsonify({"fixed": fixed, "checked": len(ids)})
+
+
+def register_v1(app, base_dir, resolve_song, ai_enabled, fetch_art=None):
     """Attach the v1 blueprint and alias every existing /api/* route under
     /api/v1/*. Call once, after all app routes are defined."""
-    global _DB_PATH, _resolve_song, _ai_enabled
+    global _DB_PATH, _resolve_song, _ai_enabled, _fetch_art
+    _fetch_art = fetch_art
     _DB_PATH = os.environ.get("NAADA_DB", os.path.join(base_dir, "library.db"))
     _resolve_song = resolve_song
     _ai_enabled = ai_enabled

@@ -6,6 +6,7 @@ API v1 tests. JioSaavn is mocked, so these run offline:
 import os
 import sys
 import tempfile
+import time
 import unittest
 import unittest.mock
 
@@ -256,6 +257,42 @@ class Accounts(unittest.TestCase):
         self.assertTrue(self.c.get(f"/api/v1/listen/{code}", headers=guest).get_json()["ended"])
         self.assertEqual(self.c.get("/api/v1/listen/NOPE99", headers=guest).status_code, 404)
         self.assertEqual(self.c.get(f"/listen/{code}").status_code, 200)
+
+    def test_album_ids_from_mixed_lists(self):
+        import app as naada
+        # A single in an album list carries its SONG id; the album id is in more_info.
+        self.assertEqual(naada.album_id_of({"type": "song", "id": "SONG1", "more_info": {"album_id": "ALB9"}}), "ALB9")
+        self.assertEqual(naada.album_id_of({"type": "album", "id": "ALB1"}), "ALB1")
+        self.assertEqual(naada.album_id_of({"albumid": "ALB2"}), "ALB2")
+        self.assertEqual(naada.album_id_of({"type": "playlist", "id": "PL1"}), "")
+        out = naada._albums_from_response({"data": [{"type": "song", "id": "S", "title": "Proof of Love", "more_info": {"album_id": "A"}}]})
+        self.assertEqual(out[0]["id"], "A")
+
+    def test_songs_art(self):
+        import app as naada
+        from unittest import mock
+        fake = {"s1": {"id": "s1", "image": "https://c.saavncdn.com/x-150x150.jpg"}, "zz": {"id": "zz", "image": "https://x"}}
+        with mock.patch.object(naada, "saavn", return_value=fake):
+            r = self.c.post("/api/v1/songs/art", json={"ids": ["s1", "pod:abc"]}, headers=H).get_json()
+        self.assertEqual(r["art"], {"s1": "https://c.saavncdn.com/x-500x500.jpg"})
+
+    def test_repair_art_keeps_order(self):
+        import api_v1
+        self.c.post("/api/v1/library/playlists", json={"id": "p1", "name": "Old", "songs": [{"id": "a", "title": "A", "image": ""}]}, headers=H)
+        time.sleep(0.01)
+        self.c.post("/api/v1/library/playlists", json={"id": "p2", "name": "New", "songs": [{"id": "b", "title": "B", "image": "https://ok"}]}, headers=H)
+        before = [p["id"] for p in self.c.get("/api/v1/library", headers=H).get_json()["playlists"]]
+        old = api_v1._fetch_art
+        api_v1._fetch_art = lambda ids: {"a": "https://c/a-500x500.jpg", "b": "https://ok"}
+        try:
+            r = self.c.post("/api/v1/library/repair_art", headers=H).get_json()
+        finally:
+            api_v1._fetch_art = old
+        self.assertEqual(r["fixed"], 1)
+        lib = self.c.get("/api/v1/library", headers=H).get_json()
+        self.assertEqual([p["id"] for p in lib["playlists"]], before)
+        songs = {s["id"]: s for p in lib["playlists"] for s in p["songs"]}
+        self.assertEqual(songs["a"]["image"], "https://c/a-500x500.jpg")
 
     def test_login_lockout_and_signin_code(self):
         self.assertEqual(self.join("Anand", pin="1357").status_code, 200)

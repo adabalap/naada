@@ -26,6 +26,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.navigation.NavHostController
+import kotlinx.coroutines.launch
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import com.adabala.naada.AppGraph
 import com.adabala.naada.NaadaApp
@@ -91,6 +92,21 @@ class MainActivity : ComponentActivity() {
     private val askNotifications =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
+    /** Once a day per profile: ask the server to refresh blank/dead covers, then sync. */
+    private fun repairCoversDaily() {
+        val g = (application as NaadaApp).graph
+        g.scope.launch {
+            kotlinx.coroutines.delay(4000)
+            val key = "art_" + (g.profiles.state.value.active ?: "owner")
+            val sp = getSharedPreferences("maintenance", MODE_PRIVATE)
+            if (System.currentTimeMillis() - sp.getLong(key, 0) < 24 * 3_600_000L) return@launch
+            runCatching { g.api.repairArt() }.onSuccess { r ->
+                sp.edit().putLong(key, System.currentTimeMillis()).apply()
+                if (r.fixed > 0) g.library.scheduleSync()
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         enableEdgeToEdge()
@@ -98,6 +114,7 @@ class MainActivity : ComponentActivity() {
         val graph = (application as NaadaApp).graph
         graph.player.connect()
         graph.updater.checkInBackground()
+        repairCoversDaily()
         handleIntent(intent)
 
         if (Build.VERSION.SDK_INT >= 33 &&
