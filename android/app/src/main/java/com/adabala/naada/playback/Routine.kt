@@ -31,7 +31,8 @@ data class Routine(
     val hour: Int = 6,
     val minute: Int = 0,
     val days: Set<Int> = setOf(1, 2, 3, 4, 5),     // ISO: 1 = Monday … 7 = Sunday
-    val start: String = "devotional",              // devotional | liked | playlist:<id> | none
+    val start: String = "devotional",              // devotional | liked | playlist:<id> | song | none
+    val startSong: Song? = null,                   // for start = "song": the one you picked
     val briefing: Boolean = true,
     val music: Boolean = true,
     val fadeIn: Boolean = true,
@@ -164,6 +165,7 @@ object RoutineRunner {
         val opening: List<Song> = when {
             r.start == "devotional" -> runCatching { g.api.searchSongs("Venkateswara Suprabhatam").songs.take(1) }.getOrDefault(emptyList())
             r.start == "liked" -> g.library.library.value.likes.shuffled().take(5)
+            r.start == "song" -> listOfNotNull(r.startSong)
             r.start.startsWith("playlist:") -> g.library.playlist(r.start.removePrefix("playlist:"))?.songs?.shuffled()?.take(5).orEmpty()
             else -> emptyList()
         }

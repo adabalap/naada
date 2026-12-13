@@ -7,6 +7,8 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -221,6 +223,112 @@ fun Orb(art: String?, playing: Boolean, progress: Float, size: Dp, ringWidth: Dp
         } else {
             Box(Modifier.size(inner).clip(CircleShape).rotate(if (turning) angle else 0f)) {
                 Artwork(art, size = inner, shape = CircleShape)
+            }
+        }
+    }
+}
+
+/**
+ * Orbit's bottom island: one floating glass surface that holds both the
+ * now-playing row and the four sections. While you scroll down it folds into
+ * a single slim row (orb + icons); scroll up and it unfolds again.
+ *
+ *  • tap the orb or the song → full player · long-press → queue
+ *  • swipe the song row left / right → next / previous · swipe down → close
+ */
+@Composable
+fun NowIsland(
+    items: List<DockItem>,
+    current: String,
+    onSelect: (String) -> Unit,
+    collapsed: Boolean,
+    title: String?,
+    artist: String,
+    art: String?,
+    playing: Boolean,
+    buffering: Boolean,
+    progress: Float,
+    onOpen: () -> Unit,
+    onQueue: () -> Unit,
+    onPlayPause: () -> Unit,
+    onSkip: (next: Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val style = LocalNaadaStyle.current
+    val cs = MaterialTheme.colorScheme
+    val haptics = LocalHapticFeedback.current
+    val shape = RoundedCornerShape(30.dp)
+    Column(
+        Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp)
+            .clip(shape).background(cs.surfaceContainer.copy(alpha = .95f))
+            .border(1.dp, Brush.horizontalGradient(listOf(cs.primary.copy(alpha = .4f), style.glow.copy(alpha = .4f))), shape)
+            .animateContentSize()
+    ) {
+        if (title != null && !collapsed) {
+            var dx by remember { mutableFloatStateOf(0f) }
+            var dy by remember { mutableFloatStateOf(0f) }
+            Row(
+                Modifier.fillMaxWidth().height(64.dp)
+                    .pointerInput(title) {
+                        androidx.compose.foundation.gestures.detectDragGestures(
+                            onDragEnd = {
+                                when {
+                                    kotlin.math.abs(dx) > kotlin.math.abs(dy) && dx < -120f -> { onSkip(true); haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+                                    kotlin.math.abs(dx) > kotlin.math.abs(dy) && dx > 120f -> { onSkip(false); haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+                                    dy > 100f -> { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onDismiss() }
+                                    dy < -60f -> onOpen()
+                                }
+                                dx = 0f; dy = 0f
+                            },
+                            onDragCancel = { dx = 0f; dy = 0f },
+                        ) { change, d -> change.consume(); dx += d.x; dy += d.y }
+                    }
+                    .pointerInput(title + "t") { detectTapGestures(onTap = { onOpen() }, onLongPress = { onQueue() }) }
+                    .padding(start = 8.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Orb(art, playing, progress, 50.dp, ringWidth = 2.5.dp)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(title, maxLines = 1, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.basicMarquee())
+                    Text(artist, maxLines = 1, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                }
+                androidx.compose.material3.IconButton(onClick = onPlayPause) {
+                    if (buffering && !playing) androidx.compose.material3.CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                    else Box(Modifier.size(40.dp).clip(CircleShape).background(cs.primary), contentAlignment = Alignment.Center) {
+                        Icon(if (playing) androidx.compose.material.icons.Icons.Rounded.Pause else androidx.compose.material.icons.Icons.Rounded.PlayArrow,
+                            "Play/pause", tint = cs.onPrimary, modifier = Modifier.size(26.dp))
+                    }
+                }
+                androidx.compose.material3.IconButton(onClick = { onSkip(true) }) {
+                    Icon(androidx.compose.material.icons.Icons.Rounded.SkipNext, "Next", tint = cs.onSurface)
+                }
+            }
+            Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp).height(1.dp).background(cs.outlineVariant))
+        }
+        Row(
+            Modifier.fillMaxWidth().height(if (collapsed) 56.dp else 60.dp).padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceEvenly,
+        ) {
+            if (collapsed && title != null) Box(
+                Modifier.pointerInput(Unit) { detectTapGestures(onTap = { onOpen() }, onLongPress = { onQueue() }) }
+            ) { Orb(art, playing, progress, 42.dp, ringWidth = 2.dp) }
+            items.forEach { item ->
+                val sel = item.route == current
+                Column(
+                    Modifier.clip(RoundedCornerShape(16.dp)).clickable { onSelect(item.route) }.padding(horizontal = 6.dp, vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(
+                        Modifier.clip(RoundedCornerShape(50)).background(if (sel) cs.primary.copy(alpha = .18f) else Color.Transparent)
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                    ) { Icon(item.icon, item.label, tint = if (sel) cs.primary else cs.onSurfaceVariant, modifier = Modifier.size(22.dp)) }
+                    if (!collapsed) Text(item.label, fontSize = 11.sp, maxLines = 1,
+                        color = if (sel) cs.primary else cs.onSurfaceVariant, fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal)
+                }
             }
         }
     }

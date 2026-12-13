@@ -93,6 +93,7 @@ import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.outlined.Person
 import kotlinx.coroutines.launch
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import com.adabala.naada.ui.screens.UserPlaylistScreen
 
 private data class Tab(val route: String, val label: String, val icon: ImageVector, val selectedIcon: ImageVector)
@@ -163,6 +164,17 @@ fun NaadaRoot(
                 val route = backStack?.destination?.route
                 // Landing on a tab's main screen (by back, deep link…) makes it the current tab.
                 LaunchedEffect(route) { if (route in tabRoutes) currentTab = route!! }
+                // The island folds while you scroll down and unfolds when you scroll back up.
+                var folded by remember { mutableStateOf(false) }
+                LaunchedEffect(route) { folded = false }
+                val foldOnScroll = remember {
+                    object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+                        override fun onPreScroll(available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+                            if (available.y < -6f) folded = true else if (available.y > 6f) folded = false
+                            return androidx.compose.ui.geometry.Offset.Zero
+                        }
+                    }
+                }
                 // Going anywhere new closes the full-screen player (e.g. "Go to album").
                 var lastEntry by remember { mutableStateOf<String?>(null) }
                 LaunchedEffect(backStack?.id) {
@@ -172,7 +184,7 @@ fun NaadaRoot(
                 }
 
                 Column(Modifier.fillMaxSize()) {
-                    Box(Modifier.weight(1f)) {
+                    Box(Modifier.weight(1f).then(if (style.orbit) Modifier.nestedScroll(foldOnScroll) else Modifier)) {
                         NavHost(
                             nc, startDestination = "home",
                             enterTransition = { fadeIn(tween(220)) },
@@ -217,7 +229,7 @@ fun NaadaRoot(
                     }
 
                     ListenBar(onOpen = { showPlayer = false; nav.listen() })
-                    AnimatedVisibility(visible = ui.song != null) {
+                    AnimatedVisibility(visible = ui.song != null && !style.orbit) {
                         MiniPlayer(onOpen = { showPlayer = true }, onDismiss = { undo = graph.player.dismiss() })
                     }
                     AnimatedVisibility(visible = undo != null) {
@@ -236,22 +248,22 @@ fun NaadaRoot(
                             else -> { currentTab = target; nav.tab(target) }
                         }
                     }
-                    if (style.orbit) com.adabala.naada.ui.components.OrbDock(
+                    if (style.orbit) com.adabala.naada.ui.components.NowIsland(
                         items = tabs.map { com.adabala.naada.ui.components.DockItem(it.route, it.label, if (currentTab == it.route) it.selectedIcon else it.icon) },
                         current = currentTab,
                         onSelect = ::selectTab,
+                        collapsed = folded,
+                        title = ui.song?.title,
+                        artist = ui.song?.artist.orEmpty(),
                         art = ui.song?.image,
                         playing = ui.isPlaying,
+                        buffering = ui.buffering,
                         progress = if (ui.durationMs > 0) ui.positionMs.toFloat() / ui.durationMs else 0f,
-                        onOrb = {
-                            if (ui.song != null) { playerOnQueue = false; showPlayer = true }
-                            else {
-                                val recent = graph.library.recentSongs(30)
-                                if (recent.isNotEmpty()) graph.player.play(recent.shuffled(), 0) else selectTab("explore")
-                            }
-                        },
-                        onOrbLong = { if (ui.song != null) { playerOnQueue = true; showPlayer = true } },
+                        onOpen = { playerOnQueue = false; showPlayer = true },
+                        onQueue = { playerOnQueue = true; showPlayer = true },
+                        onPlayPause = graph.player::togglePlay,
                         onSkip = { next -> if (next) graph.player.next() else graph.player.previous() },
+                        onDismiss = { undo = graph.player.dismiss() },
                     ) else NavigationBar(tonalElevation = 0.dp, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                         tabs.forEach { tab ->
                             val selected = currentTab == tab.route

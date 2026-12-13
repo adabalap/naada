@@ -114,6 +114,13 @@ fun RoutineScreen() {
     val lib by graph.library.library.collectAsState()
     val time = rememberTimePickerState(initialHour = r.hour, initialMinute = r.minute, is24Hour = false)
     fun save(f: (Routine) -> Routine) = graph.routine.save(f(graph.routine.routine.value))
+    var picking by remember { mutableStateOf<String?>(null) }
+    if (picking == "song") SongPickerSheet(onDismiss = { picking = null }) { song ->
+        save { it.copy(start = "song", startSong = song.forStorage()) }; picking = null
+    }
+    if (picking == "playlist") PlaylistPickerSheet(lib.playlists, onDismiss = { picking = null }) { id ->
+        save { it.copy(start = "playlist:$id") }; picking = null
+    }
 
     LaunchedEffect(time) {
         snapshotFlow { time.hour to time.minute }.collect { (h, m) ->
@@ -165,18 +172,18 @@ fun RoutineScreen() {
         }
 
         RoutineSection("Start with") {
-            val options = buildList {
-                add("devotional" to "Suprabhatam (devotional)")
-                add("liked" to "Your liked songs")
-                lib.playlists.forEach { add("playlist:${it.id}" to "Playlist · ${it.name}") }
-                add("none" to "Nothing — go straight on")
-            }
-            options.forEach { (id, label) ->
-                Row(Modifier.fillMaxWidth().clickable { save { it.copy(start = id) } }, verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(selected = r.start == id, onClick = { save { it.copy(start = id) } })
-                    Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
+            val chosenPlaylist = lib.playlists.firstOrNull { "playlist:${it.id}" == r.start }
+            StartOption("Suprabhatam (devotional)", null, r.start == "devotional") { save { it.copy(start = "devotional") } }
+            StartOption("Your liked songs", "${lib.likes.size} songs, shuffled", r.start == "liked") { save { it.copy(start = "liked") } }
+            StartOption(
+                "A song you love", if (r.start == "song") r.startSong?.let { "${it.title} · ${it.artist}" } else "Search any song",
+                r.start == "song", action = if (r.start == "song") "Change" else "Search",
+            ) { picking = "song" }
+            StartOption(
+                "One of your playlists", chosenPlaylist?.let { "${it.name} · ${it.songs.size} songs" } ?: "${lib.playlists.size} playlists",
+                chosenPlaylist != null, action = if (chosenPlaylist != null) "Change" else "Choose",
+            ) { picking = "playlist" }
+            StartOption("Nothing — go straight on", null, r.start == "none") { save { it.copy(start = "none") } }
         }
 
         RoutineSection("Then") {
@@ -199,6 +206,87 @@ fun RoutineScreen() {
             modifier = Modifier.padding(horizontal = 20.dp)
         )
         Spacer(Modifier.height(32.dp))
+    }
+}
+
+@Composable
+private fun StartOption(title: String, subtitle: String?, selected: Boolean, action: String? = null, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        RadioButton(selected = selected, onClick = onClick)
+        Column(Modifier.weight(1f)) {
+            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (action != null) androidx.compose.material3.TextButton(onClick = onClick) { Text(action) }
+    }
+}
+
+/** Search the whole catalogue and pick one song. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SongPickerSheet(onDismiss: () -> Unit, onPick: (com.adabala.naada.data.Song) -> Unit) {
+    val graph = LocalGraph.current
+    var q by remember { mutableStateOf("") }
+    var results by remember { mutableStateOf<List<com.adabala.naada.data.Song>>(emptyList()) }
+    var busy by remember { mutableStateOf(false) }
+    LaunchedEffect(q) {
+        if (q.trim().length < 2) { results = emptyList(); return@LaunchedEffect }
+        kotlinx.coroutines.delay(350)
+        busy = true
+        results = runCatching { graph.api.searchSongs(q.trim()).songs.take(25) }.getOrDefault(emptyList())
+        busy = false
+    }
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.fillMaxWidth().fillMaxSize(0.85f)) {
+            Text("Wake up to…", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 20.dp))
+            androidx.compose.material3.OutlinedTextField(
+                value = q, onValueChange = { q = it }, singleLine = true,
+                placeholder = { Text("Song, film or artist") },
+                leadingIcon = { Icon(androidx.compose.material.icons.Icons.Rounded.Search, null) },
+                shape = RoundedCornerShape(28.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
+            )
+            if (busy) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+            androidx.compose.foundation.lazy.LazyColumn {
+                items(results.size) { i ->
+                    val s = results[i]
+                    com.adabala.naada.ui.components.SongRow(s, onClick = { onPick(s) }, onMore = { onPick(s) },
+                        trailing = { androidx.compose.material3.TextButton(onClick = { onPick(s) }) { Text("Pick") } })
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PlaylistPickerSheet(playlists: List<com.adabala.naada.data.UserPlaylist>, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    var q by remember { mutableStateOf("") }
+    val shown = playlists.filter { q.isBlank() || it.name.contains(q.trim(), ignoreCase = true) }
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.fillMaxWidth().fillMaxSize(0.85f)) {
+            Text("Choose a playlist", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 20.dp))
+            androidx.compose.material3.OutlinedTextField(
+                value = q, onValueChange = { q = it }, singleLine = true, placeholder = { Text("Find a playlist") },
+                leadingIcon = { Icon(androidx.compose.material.icons.Icons.Rounded.Search, null) },
+                shape = RoundedCornerShape(28.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
+            )
+            androidx.compose.foundation.lazy.LazyColumn {
+                items(shown.size) { i ->
+                    val p = shown[i]
+                    Row(Modifier.fillMaxWidth().clickable { onPick(p.id) }.padding(horizontal = 20.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(p.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${p.songs.size} songs", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

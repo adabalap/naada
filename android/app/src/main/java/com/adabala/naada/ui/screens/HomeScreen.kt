@@ -60,6 +60,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import com.adabala.naada.ui.toast
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.border
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -102,12 +109,14 @@ fun HomeScreen() {
     val home = rememberLoader(lang, settings.serverUrl, settings.token, profiles.active) { graph.api.home(lang) }
     val recent = remember(lib.history) { graph.library.recentSongs(16) }
     val listState = rememberLazyListState()
+    var vibe by remember { mutableStateOf(false) }
     val update by graph.updater.state.collectAsState()
     val mixes by graph.mixes.mixes.collectAsState()
     androidx.compose.runtime.LaunchedEffect(profiles.active, lang, lib.history.size / 10) {
         runCatching { graph.mixes.refresh(profiles.active ?: "", lang) }
     }
 
+    if (vibe) VibeSheet(onDismiss = { vibe = false }) { vibe = false; nav.mood(it) }
     PullToRefreshBox(
         isRefreshing = home.refreshing,
         onRefresh = { home.reload(); graph.library.scheduleSync() },
@@ -135,14 +144,13 @@ fun HomeScreen() {
                 }
             }
             if (update !is com.adabala.naada.data.Updater.State.Idle) item { UpdateBanner(update) }
-            item { BriefingCard() }
-            item { MoodCard(onSubmit = { nav.mood(it) }) }
+            item { QuickPills(onVibe = { vibe = true }) }
+            item { HitsTiles(lang) }
 
             if (recent.isNotEmpty()) item {
                 SongCardShelf("Jump back in", recent, onPlay = { graph.player.play(recent, it) }, action = "History", onAction = nav::history)
             }
             if (mixes.isNotEmpty()) item { MadeForYouShelf(mixes) }
-            item { HitsTiles(lang) }
             item { FreshShelf(lang) }
 
             when (val s = home.state) {
@@ -241,6 +249,83 @@ private fun UpdateBanner(state: com.adabala.naada.data.Updater.State) {
         }) { Text(action) }
         if (state !is com.adabala.naada.data.Updater.State.Downloading)
             IconButton(onClick = { graph.updater.dismiss() }) { Icon(Icons.Rounded.Close, "Dismiss") }
+    }
+}
+
+/** One-tap actions as pills: the industry pattern for quick actions above a feed. */
+@Composable
+private fun QuickPills(onVibe: () -> Unit) {
+    val graph = LocalGraph.current
+    val nav = LocalNav.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    val cs = MaterialTheme.colorScheme
+    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        item {
+            // Briefing: tap to play, the dial opens your running order.
+            Row(
+                Modifier.height(42.dp).clip(RoundedCornerShape(50)).background(cs.primary),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    Modifier.fillMaxHeight().clickable(enabled = !busy) {
+                        busy = true
+                        scope.launch { playMyBriefing(graph, context); busy = false }
+                    }.padding(start = 14.dp, end = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (busy) androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = cs.onPrimary)
+                    else Icon(Icons.Rounded.PlayArrow, null, tint = cs.onPrimary, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("My briefing", color = cs.onPrimary, style = MaterialTheme.typography.labelLarge)
+                }
+                Box(Modifier.width(1.dp).height(22.dp).background(cs.onPrimary.copy(alpha = .3f)))
+                Box(Modifier.fillMaxHeight().clickable { nav.briefing() }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Tune, "Set up my briefing", tint = cs.onPrimary, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+        item { HomePill(Icons.Rounded.AutoAwesome, "Play a vibe", onVibe) }
+        item { HomePill(Icons.Rounded.CenterFocusStrong, "Focus") { nav.focus() } }
+        item {
+            HomePill(Icons.Rounded.Shuffle, "Shuffle liked") {
+                val likes = graph.library.library.value.likes
+                if (likes.isEmpty()) toast(context, "Like a few songs first") else graph.player.play(likes, shuffle = true)
+            }
+        }
+        item { HomePill(Icons.Rounded.Groups, "Listen together") { nav.listen() } }
+    }
+}
+
+@Composable
+private fun HomePill(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        Modifier.height(42.dp).clip(RoundedCornerShape(50)).background(cs.surfaceContainerHigh)
+            .border(1.dp, cs.outlineVariant, RoundedCornerShape(50)).clickable(onClick = onClick).padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = LocalNaadaStyle.current.glow, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(label, style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+/** "Play a vibe" opens as a sheet: type a mood, or tap one. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun VibeSheet(onDismiss: () -> Unit, onSubmit: (String) -> Unit) {
+    val ideas = listOf("Rainy evening Ilaiyaraaja melodies", "Road trip energy", "Devotional morning", "Late-night unwind",
+        "90s Telugu classics", "Workout pump", "Romantic duets", "Party hits")
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.padding(bottom = 24.dp)) {
+            MoodCard(onSubmit = onSubmit)
+            Spacer(Modifier.height(12.dp))
+            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(ideas) { idea -> HomePill(Icons.Rounded.AutoAwesome, idea) { onSubmit(idea) } }
+            }
+        }
     }
 }
 
