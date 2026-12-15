@@ -498,17 +498,23 @@ def build_fresh(lang):
             key = f"album:{aid}"
             c = _db()
             try:
-                cached = _kv_get(c, key, 12 * 3600)
-                if cached is not None:
-                    return cached
-                det = _saavn({"__call": "content.getAlbumDetails", "albumid": aid})
-                tracks = [s for s in (det.get("list") or []) if isinstance(s, dict)]
-                val = {"id": aid, "title": det.get("title") or a.get("title", ""),
-                       "tracks": [dict(_norm(s), released=_iso(_released(s))) for s in tracks]}
-                _kv_put(c, key, val)
-                return val
+                return _details(c, a, aid, key)
+            except Exception as e:      # one bad album mustn't sink the whole list
+                _warn(f"hits: album {aid}: {e}")
+                return {"id": aid, "title": "", "tracks": []}
             finally:
                 c.close()
+
+        def _details(c, a, aid, key):
+            cached = _kv_get(c, key, 12 * 3600)
+            if cached is not None:
+                return cached
+            det = _saavn({"__call": "content.getAlbumDetails", "albumid": aid})
+            tracks = [s for s in (det.get("list") or []) if isinstance(s, dict)]
+            val = {"id": aid, "title": det.get("title") or a.get("title", ""),
+                   "tracks": [dict(_norm(s), released=_iso(_released(s))) for s in tracks]}
+            _kv_put(c, key, val)
+            return val
 
         with ThreadPoolExecutor(max_workers=6) as ex:
             full = list(ex.map(details, albums))

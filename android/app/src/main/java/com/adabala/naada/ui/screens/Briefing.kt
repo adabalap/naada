@@ -90,7 +90,14 @@ internal suspend fun playMyBriefing(graph: AppGraph, context: android.content.Co
     runCatching { graph.buildBriefing() }
         .onSuccess { r ->
             if (r.items.isEmpty()) {
-                toast(context, "Nothing new right now — try again later")
+                val key = graph.profiles.state.value.active ?: ""
+                val muted = graph.podcasts.prefs.value.mutedLangs[key].orEmpty()
+                val lineup = graph.podcasts.lineup(key)
+                toast(context, when {
+                    lineup.isNotEmpty() && lineup.all { it.muted || it.language in muted } ->
+                        "Everything in your briefing is muted — open the dial to turn some on"
+                    else -> "No fresh bulletins right now — try again later"
+                })
             } else {
                 val prefs = graph.podcasts.prefs.value
                 val music = if (prefs.briefingThenMusic) graph.library.recentSongs(20).shuffled() else emptyList()

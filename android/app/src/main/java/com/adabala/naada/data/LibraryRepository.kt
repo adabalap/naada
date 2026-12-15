@@ -308,6 +308,23 @@ class LibraryRepository(
     private suspend fun flushPending() {
         while (true) {
             val op = _local.value.pending.firstOrNull() ?: return
+            try {
+                if (sendOp(op)) continue
+            } catch (e: ApiException) {
+                // 4xx other than auth/rate-limit: the server will never accept this change
+                // (bad data, deleted playlist…). Drop it so likes, playlists and history
+                // queued behind it still sync. Auth, limits and 5xx stay queued.
+                if (e.code in 400..499 && e.code !in setOf(401, 403, 408, 429)) {
+                    Log.w(TAG, "dropping rejected ${op.kind} (${e.code}): ${e.message}")
+                } else throw e
+            }
+            _local.update { cur -> val next = cur.copy(pending = cur.pending.drop(1)); persist(next); next }
+        }
+    }
+
+    /** Sends one queued change. Returns true when it already removed its own entries from the queue. */
+    private suspend fun sendOp(op: PendingOp): Boolean {
+        run {
             when (op.kind) {
                 "like" -> op.song?.let { api.like(it) }
                 "unlike" -> api.unlike(op.id)
@@ -320,7 +337,7 @@ class LibraryRepository(
                     _local.update { cur ->
                         val next = cur.copy(pending = cur.pending.filter { it.kind != "folders" }); persist(next); next
                     }
-                    continue
+                    return true
                 }
                 "history" -> {
                     // Batch consecutive history ops into one upload.
@@ -329,11 +346,11 @@ class LibraryRepository(
                     _local.update { cur ->
                         val next = cur.copy(pending = cur.pending.drop(batch.size)); persist(next); next
                     }
-                    continue
+                    return true
                 }
             }
-            _local.update { cur -> val next = cur.copy(pending = cur.pending.drop(1)); persist(next); next }
         }
+        return false
     }
 
     private fun now() = System.currentTimeMillis() / 1000.0

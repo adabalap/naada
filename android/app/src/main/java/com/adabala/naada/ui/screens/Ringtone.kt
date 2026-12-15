@@ -82,8 +82,11 @@ fun RingtoneScreen() {
         (song.duration * 1000L).takeIf { it > 0 } ?: if (ui.song?.id == song.id) ui.durationMs else 240_000L
     }
     // Start where you are if this song is playing, else a third of the way in (often the chorus).
-    val initialStart = if (ui.song?.id == song.id && ui.positionMs > 0) ui.positionMs else durMs / 3
-    var range by remember { mutableStateOf(initialStart.toFloat()..(initialStart + 30_000).coerceAtMost(durMs).toFloat()) }
+    val initialStart = (if (ui.song?.id == song.id && ui.positionMs > 0) ui.positionMs else durMs / 3)
+        .coerceIn(0L, (durMs - RingtoneMaker.MIN_MS).coerceAtLeast(0L))
+    var range by remember {
+        mutableStateOf(initialStart.toFloat()..(initialStart + 30_000).coerceIn(initialStart + 1, maxOf(durMs, initialStart + 1)).toFloat())
+    }
     var fade by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
     var made by remember { mutableStateOf<Uri?>(null) }

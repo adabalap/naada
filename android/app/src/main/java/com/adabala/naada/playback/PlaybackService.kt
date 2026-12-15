@@ -208,7 +208,8 @@ class PlaybackService : MediaLibraryService() {
         val graph = app.graph
         if (!graph.settings.state.value.autoplay) return
         if (player.repeatMode != Player.REPEAT_MODE_OFF) return
-        if (player.currentMediaItemIndex != player.mediaItemCount - 1) return
+        // "Last song" in play order — with shuffle on that isn't the last item in the list.
+        if (player.hasNextMediaItem()) return
         val song = player.currentMediaItem?.toSong() ?: return
         if (song.isPodcast || song.kind == "briefing" || autoplayFor == song.id) return
         autoplayFor = song.id
@@ -367,6 +368,9 @@ class PlaybackService : MediaLibraryService() {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             handler.removeCallbacks(progressTick)
             pushWidget()
+            // Played fine, so a later failure of this song (an expired URL hours from now)
+            // deserves its own retry instead of being skipped.
+            if (isPlaying) player.currentMediaItem?.mediaId?.let { retried.remove(it) }
             if (isPlaying) {
                 val item = player.currentMediaItem ?: return
                 if (item.mediaId != lastRecordedId) {

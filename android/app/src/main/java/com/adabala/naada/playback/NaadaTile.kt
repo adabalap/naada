@@ -5,6 +5,8 @@ import android.service.quicksettings.TileService
 import com.adabala.naada.NaadaApp
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** Quick Settings tile: play / pause Naada from the pull-down panel. */
@@ -16,11 +18,11 @@ class NaadaTile : TileService() {
         super.onStartListening()
         watch?.cancel()
         watch = graph.scope.launch {
-            graph.player.ui.collectLatest { ui ->
+            graph.player.ui.map { it.isPlaying to it.song?.title }.distinctUntilChanged().collectLatest { (playing, title) ->
                 val t = qsTile ?: return@collectLatest
-                t.state = if (ui.isPlaying) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+                t.state = if (playing) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
                 t.label = "Naada"
-                if (android.os.Build.VERSION.SDK_INT >= 29) t.subtitle = ui.song?.title ?: "Tap to play"
+                if (android.os.Build.VERSION.SDK_INT >= 29) t.subtitle = title ?: "Tap to play"
                 t.updateTile()
             }
         }

@@ -141,6 +141,9 @@ class ListenTogether(
                 else player.play(st.queue, st.index, startPositionMs = expected)
                 inSync = false
             }
+            // While loading, the position stands still; seeking again would restart the
+            // load and a slow connection would never catch up.
+            ui.buffering -> inSync = false
             abs(ui.positionMs - expected) > 2500 -> { player.seekTo(expected); inSync = false }
         }
         if (st.playing != player.ui.value.isPlaying && !ui.buffering) {

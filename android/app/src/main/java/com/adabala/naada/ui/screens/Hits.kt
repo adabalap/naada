@@ -106,9 +106,16 @@ fun HitsScreen(initialLang: String) {
     var forceRefresh by remember { mutableStateOf(false) }
     val l = rememberLoader(lang) { graph.api.hits(lang, refresh = forceRefresh).also { forceRefresh = false } }
     // While the server is still putting it together, check back.
-    val building = (l.state as? Load.Ready)?.value?.building == true
-    LaunchedEffect(building, lang) {
-        if (building) { delay(8000); l.reload() }
+    // While the server is still building, check back every 8 s until it's done.
+    // (The loader keeps showing the old result while refreshing, so "building"
+    // doesn't flip between checks — a key-based effect would only retry once.)
+    val latest by androidx.compose.runtime.rememberUpdatedState(l)
+    LaunchedEffect(lang) {
+        while (true) {
+            delay(8000)
+            val st = latest.state
+            if (st is Load.Ready && st.value.building && !latest.refreshing) latest.reload()
+        }
     }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         TopBar("Naada Top 50", onRefresh = { forceRefresh = true; l.reload() })
