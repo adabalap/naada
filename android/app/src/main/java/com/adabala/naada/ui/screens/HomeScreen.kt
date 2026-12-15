@@ -117,6 +117,7 @@ fun HomeScreen() {
         runCatching { graph.mixes.refresh(profiles.active ?: "", lang) }
     }
 
+    val orbitOn = com.adabala.naada.ui.theme.LocalNaadaStyle.current.orbit
     if (vibe) VibeSheet(onDismiss = { vibe = false }) { vibe = false; nav.mood(it) }
     PullToRefreshBox(
         isRefreshing = home.refreshing,
@@ -146,7 +147,7 @@ fun HomeScreen() {
             }
             if (update !is com.adabala.naada.data.Updater.State.Idle) item { UpdateBanner(update) }
             item { QuickPills(onVibe = { vibe = true }) }
-            if (ui.song != null && com.adabala.naada.ui.theme.LocalNaadaStyle.current.orbit) item {
+            if (ui.song != null && orbitOn) item {
                 com.adabala.naada.ui.components.GestureTip("tip_island",
                     "The song bar at the bottom: swipe left or right to skip, long-press for the queue, swipe down to close.",
                     Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
