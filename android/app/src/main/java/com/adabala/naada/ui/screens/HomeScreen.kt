@@ -149,7 +149,7 @@ fun HomeScreen() {
             item { QuickPills(onVibe = { vibe = true }) }
             if (ui.song != null && orbitOn) item {
                 com.adabala.naada.ui.components.GestureTip("tip_island",
-                    "The song bar at the bottom: swipe left or right to skip, long-press for the queue, swipe down to close.",
+                    "The song bar: tap to open the player, long-press for the queue, or swipe it left/right to skip.",
                     Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             }
             item { HitsTiles(lang) }
@@ -341,7 +341,7 @@ private fun VibeSheet(onDismiss: () -> Unit, onSubmit: (String) -> Unit) {
 private fun HitsTiles(lang: String) {
     val nav = LocalNav.current
     val label = lang.replaceFirstChar { it.uppercase() }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         HomeTile("Naada Top 50", "$label · YouTube, Apple & JioSaavn combined",
             listOf(Color(0xFF7C3AED), Color(0xFFE11D75)), Modifier.weight(1f)) { nav.hits(lang) }
         HomeTile("Fresh releases", "New & pre-release film songs",

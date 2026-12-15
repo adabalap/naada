@@ -18,6 +18,8 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -292,12 +294,15 @@ fun NowIsland(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Orb(art, playing, progress, 50.dp, ringWidth = 2.5.dp)
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
                     Text(title, maxLines = 1, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.basicMarquee())
                     Text(artist, maxLines = 1, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                }
+                androidx.compose.material3.IconButton(onClick = { onSkip(false) }, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Rounded.SkipPrevious, "Previous", tint = cs.onSurface)
                 }
                 androidx.compose.material3.IconButton(onClick = onPlayPause) {
                     if (buffering && !playing) androidx.compose.material3.CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
@@ -306,8 +311,12 @@ fun NowIsland(
                             "Play/pause", tint = cs.onPrimary, modifier = Modifier.size(26.dp))
                     }
                 }
-                androidx.compose.material3.IconButton(onClick = { onSkip(true) }) {
+                androidx.compose.material3.IconButton(onClick = { onSkip(true) }, modifier = Modifier.size(40.dp)) {
                     Icon(Icons.Rounded.SkipNext, "Next", tint = cs.onSurface)
+                }
+                androidx.compose.material3.IconButton(onClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onDismiss() },
+                    modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Rounded.Close, "Stop and close", tint = cs.onSurfaceVariant, modifier = Modifier.size(20.dp))
                 }
             }
             Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp).height(1.dp).background(cs.outlineVariant))
