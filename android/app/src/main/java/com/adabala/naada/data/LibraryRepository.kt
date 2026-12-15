@@ -152,6 +152,19 @@ class LibraryRepository(
     fun folder(id: String): Folder? = library.value.folders.firstOrNull { it.id == id }
     fun folderOf(playlistId: String): Folder? = library.value.folders.firstOrNull { playlistId in it.playlistIds }
 
+    // ── Following artists ─────────────────────────────────────────────────
+    fun isFollowing(artistId: String) = library.value.follows.any { it.id == artistId }
+
+    /** Returns true when now following. */
+    fun toggleFollow(artist: FollowedArtist): Boolean {
+        val on = !isFollowing(artist.id)
+        mutate(PendingOp("follows")) { d ->
+            d.copy(follows = if (on) listOf(artist) + d.follows.filter { it.id != artist.id } else d.follows.filter { it.id != artist.id })
+        }
+        scheduleSync(1500)
+        return on
+    }
+
     private fun editFolders(f: (List<Folder>) -> List<Folder>) =
         mutate(PendingOp("folders")) { d -> d.copy(folders = f(d.folders)) }
 
@@ -331,6 +344,13 @@ class LibraryRepository(
                 "pl_upsert" -> api.upsertPlaylist(op.id, op.name ?: "Playlist", op.songs ?: emptyList())
                 "pl_delete" -> api.deletePlaylist(op.id)
                 "history_clear" -> api.clearHistory()
+                "follows" -> {
+                    api.putFollows(_local.value.data.follows)
+                    _local.update { cur ->
+                        val next = cur.copy(pending = cur.pending.filter { it.kind != "follows" }); persist(next); next
+                    }
+                    return true
+                }
                 "folders" -> {
                     // Folders are sent whole; one upload covers every queued change.
                     api.putFolders(_local.value.data.folders)

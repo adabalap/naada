@@ -294,6 +294,13 @@ class Accounts(unittest.TestCase):
         songs = {s["id"]: s for p in lib["playlists"] for s in p["songs"]}
         self.assertEqual(songs["a"]["image"], "https://c/a-500x500.jpg")
 
+    def test_follows_sync(self):
+        r = self.c.put("/api/v1/library/follows", json={"follows": [
+            {"id": "455", "name": "Thaman S", "image": "https://i"}, {"id": "455", "name": "dup"}, {"name": "no id"}]}, headers=H)
+        self.assertEqual(r.status_code, 200)
+        lib = self.c.get("/api/v1/library", headers=H).get_json()
+        self.assertEqual(lib["follows"], [{"id": "455", "name": "Thaman S", "image": "https://i"}])
+
     def test_login_lockout_and_signin_code(self):
         self.assertEqual(self.join("Anand", pin="1357").status_code, 200)
         ok = self.c.post("/api/v1/auth/login", json={"name": "anand", "pin": "1357"})

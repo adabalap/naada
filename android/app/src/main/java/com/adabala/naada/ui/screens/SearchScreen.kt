@@ -44,6 +44,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -78,7 +79,7 @@ private object SearchCache {
 }
 
 @Composable
-fun SearchScreen() {
+fun SearchScreen(startVoice: Boolean = false) {
     val graph = LocalGraph.current
     val nav = LocalNav.current
     val scope = rememberCoroutineScope()
@@ -131,13 +132,36 @@ fun SearchScreen() {
         scope.launch { graph.settings.addRecentSearch(query) }
     }
 
+    // Voice search: the phone's own speech recognition (understands Indian English,
+    // and film/artist names spoken in Telugu or Hindi come back in English letters).
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val voice = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) { r ->
+        r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+            ?.takeIf { it.isNotBlank() }?.let { query = it; commit() }
+    }
+    fun listen() {
+        val i = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
+            .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Say a song, film or artist")
+        runCatching { voice.launch(i) }.onFailure { com.adabala.naada.ui.toast(context, "Voice search isn't available on this phone") }
+    }
+    LaunchedEffect(startVoice) { if (startVoice) listen() }
+
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         com.adabala.naada.ui.components.BackTitle("Search")
         OutlinedTextField(
             value = query, onValueChange = { query = it },
             placeholder = { Text("Songs, albums, artists, movies") },
             leadingIcon = { Icon(Icons.Rounded.Search, null) },
-            trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Clear, "Clear") } },
+            trailingIcon = {
+                Row {
+                    if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Clear, "Clear") }
+                    IconButton(onClick = ::listen) { Icon(Icons.Rounded.Mic, "Voice search") }
+                }
+            },
             singleLine = true,
             shape = RoundedCornerShape(16.dp),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),

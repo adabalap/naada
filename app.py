@@ -281,6 +281,10 @@ def norm(s: dict) -> dict:
         "id":         s.get("id",""),
         "title":      s.get("title","") or s.get("song",""),
         "artist":     artist,
+        # Who the song is by, with ids, so "Go to artist" and "follow" are exact.
+        "artist_id":  str((pri[0] or {}).get("id","")) if pri else "",
+        "artists":    [{"id": str(a.get("id","")), "name": a.get("name","")}
+                       for a in pri[:4] if a.get("id") and a.get("name")],
         "album":      mi.get("album","") or s.get("album",""),
         "album_id":   mi.get("albumid","") or s.get("albumid",""),
         "image":      hi_res(s.get("image","")),

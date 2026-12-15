@@ -580,7 +580,7 @@ def stream(song_id):
 
 
 # ── Library (always the signed-in person's) ─────────────────────────────────
-_SONG_KEYS = ("id", "title", "artist", "album", "album_id", "image", "duration",
+_SONG_KEYS = ("id", "title", "artist", "artist_id", "artists", "album", "album_id", "image", "duration",
               "language", "year", "has_lyrics", "lyrics_id", "label", "explicit",
               # podcast episodes (ids start with "pod:")
               "kind", "published", "show_id", "feed_id", "feed_url")
@@ -629,8 +629,33 @@ def _library_payload(conn, uid):
                    "ORDER BY played_at DESC LIMIT ?", (uid, HISTORY_RETURN))]
     row = conn.execute("SELECT v FROM meta WHERE k=?", ("folders:" + uid,)).fetchone()
     folders = json.loads(row["v"]) if row else []
+    row = conn.execute("SELECT v FROM meta WHERE k=?", ("follows:" + uid,)).fetchone()
+    follows = json.loads(row["v"]) if row else []
     return {"rev": _rev(conn, uid), "likes": likes, "playlists": playlists, "history": history,
-            "folders": folders}
+            "folders": folders, "follows": follows}
+
+
+@bp.route("/library/follows", methods=["PUT"])
+def put_follows():
+    """Artists you follow (sent whole, like folders): [{id, name, image}]."""
+    err = _need_user()
+    if err:
+        return err
+    raw = (request.get_json(silent=True) or {}).get("follows") or []
+    out, seen = [], set()
+    for a in raw[:200]:
+        if not isinstance(a, dict):
+            continue
+        aid, name = str(a.get("id", "")).strip(), str(a.get("name", "")).strip()[:120]
+        if not aid or not name or aid in seen:
+            continue
+        seen.add(aid)
+        out.append({"id": aid, "name": name, "image": str(a.get("image", ""))[:500]})
+    conn, uid = _db(), _uid()
+    with conn:
+        conn.execute("INSERT OR REPLACE INTO meta(k, v) VALUES(?, ?)", ("follows:" + uid, json.dumps(out)))
+        rev = _bump_rev(conn, uid)
+    return jsonify({"rev": rev, "follows": out})
 
 
 @bp.route("/library")

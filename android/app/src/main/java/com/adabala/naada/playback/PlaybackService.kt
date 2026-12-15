@@ -8,6 +8,7 @@ import android.os.Bundle
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -51,6 +52,27 @@ class PlaybackService : MediaLibraryService() {
     private val app get() = application as NaadaApp
     private val likeCommand = SessionCommand(CMD_LIKE, Bundle.EMPTY)
     private val retried = HashSet<String>()
+    private val evenVolume = EvenVolumeProcessor()
+    private var fadeInUntilMs = 0L        // fade the song in when it started on its own
+
+    /** Every 200 ms while playing: fade out the last seconds, fade in after an automatic change. */
+    private val fadeTick = object : Runnable {
+        override fun run() {
+            if (!::player.isInitialized) return
+            val s = app.graph.settings.state.value
+            val song = player.currentMediaItem?.toSong()
+            val target = if (!s.fadeSongs || song == null || song.isPodcast || song.kind == "briefing" ||
+                player.repeatMode == Player.REPEAT_MODE_ONE) 1f else {
+                val dur = player.duration
+                val pos = player.currentPosition
+                val outF = if (dur > FADE_MS * 3 && player.hasNextMediaItem()) ((dur - pos).toFloat() / FADE_MS).coerceIn(0.08f, 1f) else 1f
+                val inF = if (pos < fadeInUntilMs) (pos.toFloat() / fadeInUntilMs).coerceIn(0.08f, 1f) else 1f
+                minOf(outF, inF)
+            }
+            evenVolume.fadeTarget = target
+            if (player.isPlaying) handler.postDelayed(this, 200)
+        }
+    }
     private var lastRecordedId: String? = null
     private val scope = MainScope()
     private val handler = Handler(Looper.getMainLooper())
@@ -100,7 +122,19 @@ class PlaybackService : MediaLibraryService() {
         super.onCreate()
         val graph = app.graph
 
-        player = ExoPlayer.Builder(this)
+        // Our audio step (even volume + fades) sits in front of the speaker.
+        val renderers = object : androidx.media3.exoplayer.DefaultRenderersFactory(this) {
+            override fun buildAudioSink(
+                context: android.content.Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean,
+            ): androidx.media3.exoplayer.audio.AudioSink =
+                androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
+                    .setAudioProcessors(arrayOf<AudioProcessor>(evenVolume))
+                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .build()
+        }
+        scope.launch { graph.settings.state.collect { evenVolume.evenVolume = it.evenVolume } }
+
+        player = ExoPlayer.Builder(this, renderers)
             .setMediaSourceFactory(DefaultMediaSourceFactory(graph.playback.playbackFactory))
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -156,6 +190,7 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onDestroy() {
         handler.removeCallbacks(progressTick)
+        handler.removeCallbacks(fadeTick)
         saveEpisodeProgress()
         scope.cancel()
         saveQueue()
@@ -343,6 +378,8 @@ class PlaybackService : MediaLibraryService() {
 
     private inner class PlayerEvents : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            fadeInUntilMs = if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) FADE_MS else 0L
+            evenVolume.fadeTarget = if (fadeInUntilMs > 0 && app.graph.settings.state.value.fadeSongs) 0.08f else 1f
             applyItemPolicy(seekToResume = true)
             maybeAutoplay()
             updateLikeButton()
@@ -371,6 +408,8 @@ class PlaybackService : MediaLibraryService() {
             // Played fine, so a later failure of this song (an expired URL hours from now)
             // deserves its own retry instead of being skipped.
             if (isPlaying) player.currentMediaItem?.mediaId?.let { retried.remove(it) }
+            handler.removeCallbacks(fadeTick)
+            if (isPlaying) handler.post(fadeTick)
             if (isPlaying) {
                 val item = player.currentMediaItem ?: return
                 if (item.mediaId != lastRecordedId) {
@@ -411,5 +450,6 @@ class PlaybackService : MediaLibraryService() {
 
     companion object {
         const val CMD_LIKE = "naada.LIKE"
+        private const val FADE_MS = 3_000L
     }
 }

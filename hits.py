@@ -540,6 +540,7 @@ def build_fresh(lang):
             else:
                 new_albums.append({"id": alb["id"], "title": alb["title"], "songs": len(tracks),
                                    "image": tracks[0].get("image", ""), "artist": tracks[0].get("artist", ""),
+                                   "artist_ids": sorted({a["id"] for t in tracks for a in (t.get("artists") or [])}),
                                    "released": newest})
         seen, uniq = set(), []
         for t in singles:                      # the same single uploaded twice
@@ -551,7 +552,7 @@ def build_fresh(lang):
         singles.sort(key=lambda t: t.get("released") or "", reverse=True)
         new_albums.sort(key=lambda a: a.get("released") or "", reverse=True)
         out = {"lang": lang, "updated_at": time.time(), "singles": singles[:40], "albums": new_albums[:20]}
-        _kv_put(conn, f"fresh3:{lang}", out)
+        _kv_put(conn, f"fresh4:{lang}", out)
         return out
     finally:
         conn.close()
@@ -562,7 +563,7 @@ def fresh():
     lang = (request.args.get("lang") or "telugu").lower()
     conn = _db()
     try:
-        data = _kv_get(conn, f"fresh3:{lang}", FRESH_TTL)
+        data = _kv_get(conn, f"fresh4:{lang}", FRESH_TTL)
     finally:
         conn.close()
     if data is None or request.args.get("refresh") == "1":
@@ -577,6 +578,67 @@ def fresh():
     data = dict(data)
     data["coming"] = [m for m in (ch or {}).get("not_on_saavn", []) if film_of(m["title"])][:10]
     return jsonify(data)
+
+
+_fresh_building = set()
+
+
+def _rebuild_fresh_async(lang):
+    with _build_lock:
+        if lang in _fresh_building:
+            return
+        _fresh_building.add(lang)
+
+    def run():
+        try:
+            build_fresh(lang)
+        except Exception as e:
+            _warn(f"hits: fresh {lang} crashed: {e}")
+        finally:
+            with _build_lock:
+                _fresh_building.discard(lang)
+    threading.Thread(target=run, daemon=True).start()
+
+
+def _by_followed(item, ids, names):
+    """Is this song/album by someone you follow? Ids first; names as a fallback."""
+    item_ids = {a.get("id") for a in (item.get("artists") or [])} | set(item.get("artist_ids") or [])
+    if ids & item_ids:
+        return True
+    have = _artists(item.get("artist", ""))
+    return bool(names & have)
+
+
+@bp.route("/followed")
+def followed():
+    """New releases (last 45 days) by the artists you follow, across languages.
+
+    Uses the Fresh releases scan, so it costs nothing extra; languages whose
+    scan is older than a few hours refresh in the background."""
+    ids = {x.strip() for x in (request.args.get("ids") or "").split(",") if x.strip()}
+    names = {norm_text(x) for x in (request.args.get("names") or "").split(",") if norm_text(x)}
+    langs = [x.strip().lower() for x in (request.args.get("langs") or "telugu,hindi,tamil,english,punjabi").split(",") if x.strip()]
+    if not ids and not names:
+        return jsonify({"songs": [], "albums": []})
+    songs, albums, building = [], [], False
+    conn = _db()
+    try:
+        for lang in langs[:6]:
+            data, at = _kv_any(conn, f"fresh4:{lang}")
+            if data is None or time.time() - at > FRESH_TTL:
+                _rebuild_fresh_async(lang)
+                building = building or data is None
+            for t in (data or {}).get("singles", []):
+                if _by_followed(t, ids, names):
+                    songs.append(t)
+            for a in (data or {}).get("albums", []):
+                if _by_followed(a, ids, names):
+                    albums.append(a)
+    finally:
+        conn.close()
+    songs.sort(key=lambda t: t.get("released") or "", reverse=True)
+    albums.sort(key=lambda a: a.get("released") or "", reverse=True)
+    return jsonify({"songs": songs[:40], "albums": albums[:20], "building": building})
 
 
 def register_hits(app, saavn, norm, chart_songs, base_dir, log=None):

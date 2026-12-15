@@ -67,7 +67,7 @@ class Nav(private val nc: NavHostController) {
     fun listen(code: String = "") = go(if (code.isBlank()) "listen" else "listen?code=${Uri.encode(code)}")
     fun mix(key: String) = go("mix/${Uri.encode(key)}")
     fun wrapped() = go("wrapped")
-    fun search() = go("search")
+    fun search(voice: Boolean = false) = go(if (voice) "search?voice=true" else "search")
     fun podcasts() = go("podcasts")
     fun focus() = go("focus")
     fun ringtone(song: com.adabala.naada.data.Song) { com.adabala.naada.playback.RingtoneTarget.song = song; go("ringtone") }
@@ -115,6 +115,7 @@ class MainActivity : ComponentActivity() {
         graph.player.connect()
         graph.updater.checkInBackground()
         repairCoversDaily()
+        graph.scope.launch { kotlinx.coroutines.delay(15_000); graph.smart.run() }
         handleIntent(intent)
 
         if (Build.VERSION.SDK_INT >= 33 &&

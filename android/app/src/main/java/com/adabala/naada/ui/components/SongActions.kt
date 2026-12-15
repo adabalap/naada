@@ -22,7 +22,6 @@ import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material3.AlertDialog
@@ -45,6 +44,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
+import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -79,34 +89,51 @@ fun SongActionsSheet(
     val inFolderLoose = fromFolder != null && lib.folders.firstOrNull { it.id == fromFolder }?.songs?.any { it.song.id == song.id } == true
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
+    val goToArtist = rememberGoToArtist()
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state) {
+        fun close(block: () -> Unit) { block(); scope.launch { state.hide() }.invokeOnCompletion { onDismiss() } }
         Column(Modifier.navigationBarsPadding().padding(bottom = 8.dp)) {
             Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Artwork(song.image, size = 56.dp)
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text(song.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(song.artist, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        song.artist + if (!song.isPodcast && song.artist.isNotBlank()) "  ›" else "",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.clickable(enabled = !song.isPodcast && song.artist.isNotBlank()) { close { goToArtist(song) } }
+                    )
                 }
             }
-            HorizontalDivider(Modifier.padding(vertical = 6.dp))
-            fun close(block: () -> Unit) { block(); scope.launch { state.hide() }.invokeOnCompletion { onDismiss() } }
-
-            Action(Icons.Rounded.SkipNext, "Play next") { close { graph.player.playNext(song); toast(context, "Playing next") } }
-            Action(Icons.AutoMirrored.Rounded.QueueMusic, "Add to queue") { close { graph.player.addToQueue(listOf(song)); toast(context, "Added to queue") } }
-            if (!song.isPodcast) Action(if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (liked) "Remove from Liked" else "Like") {
-                close { graph.library.toggleLike(song) }
+            // The everyday actions, one tap each.
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                QuickAction(Icons.Rounded.SkipNext, "Play next") { close { graph.player.playNext(song); toast(context, "Playing next") } }
+                QuickAction(Icons.AutoMirrored.Rounded.QueueMusic, "Queue") { close { graph.player.addToQueue(listOf(song)); toast(context, "Added to queue") } }
+                if (!song.isPodcast) QuickAction(if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (liked) "Liked" else "Like", active = liked) {
+                    close { graph.library.toggleLike(song) }
+                }
+                when {
+                    dl?.done == true -> QuickAction(Icons.Rounded.DownloadDone, "Saved", active = true) { close { graph.player.removeDownload(song.id); toast(context, "Download removed") } }
+                    dl?.active == true -> QuickAction(Icons.Rounded.Download, "${dl.percent.toInt().coerceAtLeast(0)}%") {}
+                    else -> QuickAction(Icons.Rounded.Download, "Download") { close { graph.player.download(listOf(song)); toast(context, "Downloading") } }
+                }
+                QuickAction(Icons.Rounded.Share, "Share") { sharing = true }
             }
+            HorizontalDivider(Modifier.padding(vertical = 4.dp))
+            // Go somewhere
+            if (!song.isPodcast && song.artist.isNotBlank()) Action(Icons.Rounded.Person, "Go to artist") { close { goToArtist(song) } }
+            if (song.albumId.isNotEmpty()) Action(Icons.Rounded.Album, "Go to album") { close { nav.album(song.albumId) } }
+            // Organise
             Action(Icons.AutoMirrored.Rounded.PlaylistAdd, "Add to playlist") { pickPlaylist = true }
-            Action(Icons.Rounded.DriveFileMove, if (fromUserPlaylist != null) "Move to folder…" else "Add to folder…") { toFolder = true }
+            Action(Icons.AutoMirrored.Rounded.DriveFileMove, if (fromUserPlaylist != null) "Move to folder…" else "Add to folder…") { toFolder = true }
             if (inFolderLoose) Action(Icons.Rounded.FolderOff, "Take out of folder") {
                 close { graph.library.removeSongFromFolder(fromFolder!!, song.id); toast(context, "Back where it came from") }
             }
-            when {
-                dl?.done == true -> Action(Icons.Rounded.Delete, "Remove download") { close { graph.player.removeDownload(song.id) } }
-                dl?.active == true -> Action(Icons.Rounded.Download, "Downloading… ${dl.percent.toInt().coerceAtLeast(0)}%") {}
-                else -> Action(Icons.Rounded.Download, "Download") { close { graph.player.download(listOf(song)); toast(context, "Downloading") } }
+            if (fromUserPlaylist != null) Action(Icons.Rounded.RemoveCircleOutline, "Remove from this playlist") {
+                close { graph.library.removeFromPlaylist(fromUserPlaylist, song.id) }
             }
+            // More
             if (!song.isPodcast) Action(Icons.Rounded.Radio, "Start song radio") {
                 close {
                     graph.scope.launch {
@@ -116,18 +143,13 @@ fun SongActionsSheet(
                     }
                 }
             }
-            if (song.albumId.isNotEmpty()) Action(Icons.Rounded.Album, "Go to album") { close { nav.album(song.albumId) } }
-            if (fromUserPlaylist != null) Action(Icons.Rounded.RemoveCircleOutline, "Remove from this playlist") {
-                close { graph.library.removeFromPlaylist(fromUserPlaylist, song.id) }
-            }
+            if (!song.isPodcast) Action(Icons.Rounded.NotificationsActive, "Make a ringtone") { close { nav.ringtone(song) } }
             val listenMode by graph.listen.mode.collectAsState()
             (listenMode as? com.adabala.naada.playback.ListenTogether.Mode.Listening)?.let { lm ->
                 if (!song.isPodcast) Action(Icons.Rounded.Groups, "Suggest to ${lm.session.host.name}") {
                     close { graph.listen.suggest(song) { msg -> toast(context, msg) } }
                 }
             }
-            if (!song.isPodcast) Action(Icons.Rounded.NotificationsActive, "Make a ringtone") { close { nav.ringtone(song) } }
-            Action(Icons.Rounded.Share, "Share") { sharing = true }
         }
     }
 
@@ -151,9 +173,25 @@ fun SongActionsSheet(
 }
 
 @Composable
+private fun QuickAction(icon: ImageVector, label: String, active: Boolean = false, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Column(
+        Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.size(48.dp).clip(CircleShape).background(if (active) cs.primary else cs.surfaceContainerHighest),
+            contentAlignment = Alignment.Center) {
+            Icon(icon, label, tint = if (active) cs.onPrimary else cs.onSurface)
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+    }
+}
+
+@Composable
 private fun Action(icon: ImageVector, label: String, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 24.dp, vertical = 14.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 24.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -210,4 +248,46 @@ fun AddToPlaylistDialog(songs: List<Song>, onDone: () -> Unit) {
         },
         dismissButton = { TextButton(onClick = onDone) { Text("Cancel") } },
     )
+}
+
+
+/**
+ * "Go to artist": opens the artist's page. Songs with several artists ask
+ * which one; older saved songs without artist ids look the name up.
+ */
+@Composable
+fun rememberGoToArtist(): (Song) -> Unit {
+    val graph = LocalGraph.current
+    val nav = LocalNav.current
+    val context = LocalContext.current
+    var choices by remember { mutableStateOf<List<com.adabala.naada.data.ArtistRef>?>(null) }
+    choices?.let { list ->
+        AlertDialog(
+            onDismissRequest = { choices = null },
+            title = { Text("Go to artist") },
+            text = {
+                Column {
+                    list.forEach { a ->
+                        Text(a.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp)).clickable { choices = null; nav.artist(a.id) }.padding(vertical = 12.dp, horizontal = 4.dp))
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { choices = null }) { Text("Cancel") } },
+        )
+    }
+    return remember(graph, nav) {
+        { song: Song ->
+            when {
+                song.artists.size > 1 -> choices = song.artists
+                song.artists.size == 1 -> nav.artist(song.artists[0].id)
+                song.artistId.isNotBlank() -> nav.artist(song.artistId)
+                else -> graph.scope.launch {
+                    val name = song.artist.split(",", "&").first().trim()
+                    val hit = runCatching { graph.api.searchArtists(name).artists.firstOrNull() }.getOrNull()
+                    if (hit != null) nav.artist(hit.id) else toast(context, "Couldn't find $name")
+                }
+            }
+        }
+    }
 }

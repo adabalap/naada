@@ -173,6 +173,46 @@ fun SettingsScreen() {
                 Switch(checked = settings.autoplay, onCheckedChange = { on -> scope.launch { graph.settings.setAutoplay(on) } })
             }
             Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Even volume", style = MaterialTheme.typography.bodyLarge)
+                    Text("Old and new songs play at about the same loudness",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(checked = settings.evenVolume, onCheckedChange = { on -> scope.launch { graph.settings.setEvenVolume(on) } })
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Fade between songs", style = MaterialTheme.typography.bodyLarge)
+                    Text("The last 3 seconds fade out and the next song fades in",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(checked = settings.fadeSongs, onCheckedChange = { on -> scope.launch { graph.settings.setFadeSongs(on) } })
+            }
+            Spacer(Modifier.height(12.dp))
+            val smartStatus by graph.smart.status.collectAsState()
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Smart downloads", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        if (settings.smartDownloads && smartStatus.isNotEmpty()) smartStatus
+                        else "On Wi-Fi, keep your liked songs, Naada Top 50 and daily mixes ready to play offline",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(checked = settings.smartDownloads, onCheckedChange = { on ->
+                    scope.launch { graph.settings.setSmartDownloads(on); kotlinx.coroutines.delay(300); graph.smart.run(force = true) }
+                })
+            }
+            if (settings.smartDownloads) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Space to use", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(end = 4.dp))
+                listOf(1, 2, 5).forEach { gb ->
+                    androidx.compose.material3.FilterChip(selected = settings.smartLimitGb == gb,
+                        onClick = { scope.launch { graph.settings.setSmartLimitGb(gb); kotlinx.coroutines.delay(300); graph.smart.run(force = true) } },
+                        label = { Text("$gb GB") })
+                }
+            }
+            Spacer(Modifier.height(12.dp))
             val routine by graph.routine.routine.collectAsState()
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { nav.routine() }.padding(vertical = 6.dp),

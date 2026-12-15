@@ -18,6 +18,8 @@ data class Song(
     val id: String,
     val title: String = "",
     val artist: String = "",
+    @SerialName("artist_id") val artistId: String = "",
+    val artists: List<ArtistRef> = emptyList(),
     val album: String = "",
     @SerialName("album_id") val albumId: String = "",
     val image: String = "",
@@ -225,7 +227,18 @@ data class LibraryData(
     val playlists: List<UserPlaylist> = emptyList(),
     val history: List<HistoryItem> = emptyList(),
     val folders: List<Folder> = emptyList(),
+    val follows: List<FollowedArtist> = emptyList(),
     val unchanged: Boolean = false,
+)
+
+@Serializable data class ArtistRef(val id: String = "", val name: String = "")
+@Serializable data class FollowedArtist(val id: String = "", val name: String = "", val image: String = "")
+
+@Serializable
+data class FollowedReleases(
+    val songs: List<Song> = emptyList(),
+    val albums: List<FreshAlbum> = emptyList(),
+    val building: Boolean = false,
 )
 
 @Serializable

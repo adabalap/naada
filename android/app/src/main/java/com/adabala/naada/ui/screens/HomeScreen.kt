@@ -110,6 +110,7 @@ fun HomeScreen() {
     val recent = remember(lib.history) { graph.library.recentSongs(16) }
     val listState = rememberLazyListState()
     var vibe by remember { mutableStateOf(false) }
+    val ui by graph.player.ui.collectAsState()
     val update by graph.updater.state.collectAsState()
     val mixes by graph.mixes.mixes.collectAsState()
     androidx.compose.runtime.LaunchedEffect(profiles.active, lang, lib.history.size / 10) {
@@ -145,12 +146,18 @@ fun HomeScreen() {
             }
             if (update !is com.adabala.naada.data.Updater.State.Idle) item { UpdateBanner(update) }
             item { QuickPills(onVibe = { vibe = true }) }
+            if (ui.song != null && com.adabala.naada.ui.theme.LocalNaadaStyle.current.orbit) item {
+                com.adabala.naada.ui.components.GestureTip("tip_island",
+                    "The song bar at the bottom: swipe left or right to skip, long-press for the queue, swipe down to close.",
+                    Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+            }
             item { HitsTiles(lang) }
 
             if (recent.isNotEmpty()) item {
                 SongCardShelf("Jump back in", recent, onPlay = { graph.player.play(recent, it) }, action = "History", onAction = nav::history)
             }
             if (mixes.isNotEmpty()) item { MadeForYouShelf(mixes) }
+            item { FollowedShelf() }
             item { FreshShelf(lang) }
 
             when (val s = home.state) {
@@ -362,6 +369,38 @@ private fun FreshShelf(lang: String) {
     if (singles.isEmpty()) return
     SongCardShelf("Fresh from the films", singles.take(15), onPlay = { graph.player.play(singles, it) },
         action = "See all", onAction = { nav.fresh(lang) })
+}
+
+/** New songs and albums from artists you follow (tap Follow on an artist's page). */
+@Composable
+private fun FollowedShelf() {
+    val graph = LocalGraph.current
+    val nav = LocalNav.current
+    val lib by graph.library.library.collectAsState()
+    val follows = lib.follows
+    if (follows.isEmpty()) return
+    val l = rememberLoader("followed-" + follows.joinToString(",") { it.id }) { graph.api.followedReleases(follows) }
+    val r = (l.state as? Load.Ready)?.value ?: return
+    if (r.songs.isNotEmpty()) {
+        SongCardShelf("New from artists you follow", r.songs.take(15), onPlay = { graph.player.play(r.songs, it) })
+    }
+    if (r.albums.isNotEmpty()) Column(Modifier.padding(top = 8.dp)) {
+        if (r.songs.isEmpty()) Text("New from artists you follow", style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.padding(horizontal = 20.dp))
+        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(r.albums.take(12), key = { it.id }) { a ->
+                Column(Modifier.width(140.dp).clip(RoundedCornerShape(14.dp)).clickable { nav.album(a.id) }.padding(4.dp)) {
+                    com.adabala.naada.ui.components.Artwork(a.image, Modifier.size(132.dp).clip(RoundedCornerShape(12.dp)))
+                    Spacer(Modifier.height(6.dp))
+                    Text(a.title, style = MaterialTheme.typography.titleSmall, maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    Text(a.artist, style = MaterialTheme.typography.bodySmall, maxLines = 1,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
 }
 
 @Composable

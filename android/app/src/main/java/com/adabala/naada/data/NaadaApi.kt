@@ -174,6 +174,15 @@ class NaadaApi(private val settings: SettingsStore, private val profiles: Profil
         return send("library/history", "POST", body, ser())
     }
 
+    suspend fun putFollows(follows: List<FollowedArtist>): RevResponse =
+        send("library/follows", "PUT", NaadaJson.encodeToString(FollowsBody.serializer(), FollowsBody(follows)), ser())
+
+    /** New songs and albums by the artists you follow (last ~45 days). */
+    suspend fun followedReleases(follows: List<FollowedArtist>): FollowedReleases = get(
+        "hits/followed", ser(),
+        mapOf("ids" to follows.joinToString(",") { it.id }, "names" to follows.joinToString(",") { it.name.replace(",", " ") })
+    )
+
     suspend fun putFolders(folders: List<Folder>): RevResponse {
         val body = NaadaJson.encodeToString(FoldersBody.serializer(), FoldersBody(folders))
         return send("library/folders", "PUT", body, ser())
@@ -246,6 +255,7 @@ class NaadaApi(private val settings: SettingsStore, private val profiles: Profil
     suspend fun cancelInvite(code: String) { send("admin/invites/$code", "DELETE", "{}", JsonObject.serializer()) }
 
     @Serializable private data class FoldersBody(val folders: List<Folder>)
+    @Serializable private data class FollowsBody(val follows: List<FollowedArtist>)
     @Serializable private data class ShareBody(val name: String, val songs: List<Song>)
     @Serializable private data class TriviaBody(val songs: List<Song>)
     @Serializable private data class PlaylistBody(val id: String, val name: String, val songs: List<Song>)

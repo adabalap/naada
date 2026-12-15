@@ -199,7 +199,12 @@ fun CollectionScaffold(
                 }
             }
         }
-        item { beforeSongs() }
+        item {
+            beforeSongs()
+            if (songs.size > 1 && !reordering) com.adabala.naada.ui.components.GestureTip("tip_song_swipe",
+                "Swipe a song right to play it next, left to add it to the queue. Long-press to select several.",
+                Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+        }
         if (songs.isEmpty()) item { MessageBox(emptyTitle, emptyBody, icon = emptyIcon) }
         if (reordering && onReorder != null) itemsIndexed(rows) { i, s ->
             SongRow(
@@ -295,8 +300,22 @@ fun ArtistScreen(id: String) {
     val graph = LocalGraph.current
     val nav = LocalNav.current
     val l = rememberLoader(id) { graph.api.artist(id) }
+    val lib by graph.library.library.collectAsState()
+    val context = LocalContext.current
     Loaded(l.state, l.reload) { a ->
+        val following = lib.follows.any { it.id == a.id }
         CollectionScaffold(a.name, "Top songs", a.image, a.songs, circleArt = true,
+            headerActions = {
+                // Follow: get new releases from this artist on Home and as a notification.
+                if (following) androidx.compose.material3.FilledTonalButton(onClick = {
+                    graph.library.toggleFollow(com.adabala.naada.data.FollowedArtist(a.id, a.name, a.image))
+                    toast(context, "Unfollowed ${a.name}")
+                }) { Text("Following") }
+                else androidx.compose.material3.OutlinedButton(onClick = {
+                    graph.library.toggleFollow(com.adabala.naada.data.FollowedArtist(a.id, a.name, a.image))
+                    toast(context, "You'll hear about new songs from ${a.name}")
+                }) { Text("Follow") }
+            },
             footer = { AlbumShelf("Albums", a.albums) { nav.album(it.id) } })
     }
 }

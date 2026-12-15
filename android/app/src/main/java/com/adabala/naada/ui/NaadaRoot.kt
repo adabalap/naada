@@ -191,7 +191,9 @@ fun NaadaRoot(
                             exitTransition = { fadeOut(tween(180)) },
                         ) {
                             composable("home") { HomeScreen() }
-                            composable("search") { SearchScreen() }
+                            composable("search?voice={voice}", arguments = listOf(navArgument("voice") { defaultValue = false; type = androidx.navigation.NavType.BoolType })) {
+                                SearchScreen(startVoice = it.arguments?.getBoolean("voice") == true)
+                            }
                             composable("explore") { com.adabala.naada.ui.screens.ExploreScreen() }
                             composable("you") { com.adabala.naada.ui.screens.YouScreen() }
                             composable("focus") { com.adabala.naada.ui.screens.FocusScreen() }

@@ -186,13 +186,20 @@ fun NowPlayingScreen(onClose: () -> Unit, startOnQueue: Boolean = false) {
                     }
                 }
 
-                // Title row
+                // Title row (the artist name opens the artist)
+                val goToArtist = com.adabala.naada.ui.components.rememberGoToArtist()
+                if (!song.isPodcast) com.adabala.naada.ui.components.GestureTip("tip_player",
+                    "Double-tap the cover to like. Tap the artist's name to open their page.",
+                    Modifier.padding(top = 8.dp), onDark = true)
                 Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(song.title, color = Color.White, style = MaterialTheme.typography.headlineSmall,
                             maxLines = 1, modifier = Modifier.basicMarquee())
                         Text(song.artist, color = Color.White.copy(alpha = .7f), style = MaterialTheme.typography.bodyLarge,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.clickable(enabled = !song.isPodcast && song.artist.isNotBlank()) {
+                                onClose(); goToArtist(song)
+                            })
                     }
                     val heartScale by animateFloatAsState(if (liked) 1.15f else 1f, spring(dampingRatio = .35f), label = "heart")
                     val haptics = LocalHapticFeedback.current

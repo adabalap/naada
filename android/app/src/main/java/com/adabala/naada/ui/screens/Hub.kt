@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Podcasts
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SwitchAccount
 import androidx.compose.material3.Button
@@ -149,7 +150,8 @@ fun ExploreScreen() {
         ) {
             Icon(Icons.Rounded.Search, null, tint = cs.onSurfaceVariant)
             Spacer(Modifier.width(12.dp))
-            Text("Songs, albums, artists, podcasts", color = cs.onSurfaceVariant)
+            Text("Songs, albums, artists, podcasts", color = cs.onSurfaceVariant, modifier = Modifier.weight(1f))
+            IconButton(onClick = { nav.search(voice = true) }) { Icon(Icons.Rounded.Mic, "Voice search", tint = cs.primary) }
         }
         Spacer(Modifier.height(10.dp))
         TileGrid(listOf(
@@ -218,6 +220,20 @@ fun YouScreen() {
             { m -> HubTile(Icons.Rounded.Favorite, "Liked songs", "Your favourites", cs.primary, m) { nav.liked() } },
             { m -> HubTile(Icons.Rounded.Download, "Downloads", "Play without data", style.glow, m) { nav.downloads() } },
         ))
+        val libFollow by graph.library.library.collectAsState()
+        if (libFollow.follows.isNotEmpty()) {
+            HudLabel("Artists you follow", Modifier.padding(start = 20.dp, top = 14.dp), color = cs.onSurfaceVariant)
+            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                items(libFollow.follows, key = { it.id }) { a ->
+                    Column(Modifier.width(76.dp).clip(RoundedCornerShape(12.dp)).clickable { nav.artist(a.id) },
+                        horizontalAlignment = Alignment.CenterHorizontally) {
+                        com.adabala.naada.ui.components.Artwork(a.image, Modifier.size(64.dp).clip(androidx.compose.foundation.shape.CircleShape))
+                        Text(a.name, style = MaterialTheme.typography.labelSmall, maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
         Spacer(Modifier.height(14.dp))
         Column(Modifier.padding(horizontal = 8.dp)) {
             YouRow(Icons.Rounded.Palette, "Appearance", com.adabala.naada.ui.theme.ThemeChoice.of(settings.theme).label) { nav.settings() }

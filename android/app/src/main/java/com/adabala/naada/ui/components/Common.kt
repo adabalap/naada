@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.TipsAndUpdates
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.DownloadDone
@@ -359,4 +360,33 @@ fun BackTitle(title: String, subtitle: String? = null, actions: @Composable () -
 fun isPlaceholderArt(url: String): Boolean {
     val u = url.lowercase()
     return u.isBlank() || "default" in u || "placeholder" in u || "/_i/" in u || u.endsWith(".svg")
+}
+
+/**
+ * A one-time tip for a hidden gesture. Shows until "Got it" is tapped, then
+ * never again on this phone.
+ */
+@Composable
+fun GestureTip(id: String, text: String, modifier: Modifier = Modifier, onDark: Boolean = false) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { context.getSharedPreferences("tips", android.content.Context.MODE_PRIVATE) }
+    var shown by remember(id) { mutableStateOf(!prefs.getBoolean(id, false)) }
+    androidx.compose.animation.AnimatedVisibility(visible = shown, modifier = modifier) {
+        val cs = MaterialTheme.colorScheme
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                .background(if (onDark) Color.White.copy(alpha = .12f) else cs.secondaryContainer)
+                .padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Rounded.TipsAndUpdates, null,
+                tint = if (onDark) Color.White else cs.onSecondaryContainer, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(10.dp))
+            Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+                color = if (onDark) Color.White else cs.onSecondaryContainer)
+            TextButton(onClick = { prefs.edit().putBoolean(id, true).apply(); shown = false }) {
+                Text("Got it", color = if (onDark) Color.White else cs.onSecondaryContainer)
+            }
+        }
+    }
 }

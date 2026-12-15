@@ -149,5 +149,25 @@ class Combined(unittest.TestCase):
         self.assertFalse(hits.is_junk({"title": "Chikiri Chikiri", "artist": "A.R. Rahman", "duration": 240}))
 
 
+class Followed(unittest.TestCase):
+    def setUp(self):
+        hits._db_path = os.path.join(tempfile.mkdtemp(), "hits.db")
+        self.c = naada.app.test_client()
+
+    def test_followed_releases(self):
+        conn = hits._db()
+        hits._kv_put(conn, "fresh4:telugu", {"singles": [
+            {"id": "s1", "title": "Song A", "artist": "Thaman S", "artists": [{"id": "455", "name": "Thaman S"}], "released": "2026-12-10"},
+            {"id": "s2", "title": "Song B", "artist": "Devi Sri Prasad", "artists": [], "released": "2026-12-12"},
+            {"id": "s3", "title": "Song C", "artist": "Someone Else", "artists": [{"id": "9", "name": "Someone Else"}], "released": "2026-12-11"},
+        ], "albums": [{"id": "a1", "title": "Big Film", "artist": "x", "artist_ids": ["455"], "released": "2026-12-01"}]})
+        conn.close()
+        with mock.patch.object(hits, "_rebuild_fresh_async"):
+            r = self.c.get("/api/v1/hits/followed?ids=455&names=Devi Sri Prasad&langs=telugu", headers=H).get_json()
+        self.assertEqual([s["id"] for s in r["songs"]], ["s2", "s1"])      # newest first; name match works too
+        self.assertEqual([a["id"] for a in r["albums"]], ["a1"])
+        self.assertEqual(self.c.get("/api/v1/hits/followed", headers=H).get_json()["songs"], [])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
