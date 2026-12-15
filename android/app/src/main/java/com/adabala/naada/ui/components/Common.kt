@@ -235,6 +235,7 @@ fun SongRow(
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun CoverCard(
     title: String,
