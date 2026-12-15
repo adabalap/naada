@@ -257,12 +257,16 @@ fun resolveTheme(choice: ThemeChoice): Pair<ColorScheme, NaadaStyle> {
  * App theme. [accent] is the colour pulled from the current song's artwork;
  * when present it tints the primary colour so the whole app follows the music.
  */
+/** "Larger buttons" setting: bigger tap targets and icons for easy one-handed use. */
+val LocalLargeButtons = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 @Composable
 fun NaadaTheme(
     choice: ThemeChoice = ThemeChoice.System,
     accent: Color? = null,
     reduceMotion: Boolean = false,
     textScale: Float = 1f,
+    largeButtons: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val (base, resolved) = resolveTheme(choice)
@@ -273,6 +277,8 @@ fun NaadaTheme(
     CompositionLocalProvider(
         LocalNaadaStyle provides style,
         androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, density.fontScale * textScale),
+        LocalLargeButtons provides largeButtons,
+        androidx.compose.material3.LocalMinimumInteractiveComponentSize provides if (largeButtons) 56.dp else 48.dp,
     ) {
         MaterialTheme(
             colorScheme = base.copy(primary = primary),

@@ -41,6 +41,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -156,6 +158,20 @@ fun NaadaRoot(
     }
     BackHandler(enabled = showPlayer) { showPlayer = false }
 
+    // The full player is a sheet: 1 = hidden below the screen, 0 = fully open.
+    // Pulling up the song bar moves it with your finger.
+    val sheet = remember { androidx.compose.animation.core.Animatable(if (showPlayer) 0f else 1f) }
+    val sheetScope = rememberCoroutineScope()
+    val screenPx = with(androidx.compose.ui.platform.LocalDensity.current) {
+        androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp.toPx()
+    }
+    var pulling by remember { mutableStateOf(false) }
+    LaunchedEffect(showPlayer) {
+        if (!pulling) sheet.animateTo(if (showPlayer) 0f else 1f, tween(if (showPlayer) 320 else 260))
+    }
+    val sleep by graph.player.sleep.collectAsState()
+    val islandArt = com.adabala.naada.ui.components.rememberArtColors(ui.song?.image)
+
     CompositionLocalProvider(LocalNav provides nav, LocalTabReselect provides reselect) {
         Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize()) {
@@ -267,6 +283,22 @@ fun NaadaRoot(
                         onPlayPause = graph.player::togglePlay,
                         onSkip = { next -> if (next) graph.player.next() else graph.player.previous() },
                         onDismiss = { undo = graph.player.dismiss() },
+                        accent = islandArt?.vibrant,
+                        upNext = run {
+                            val left = ui.durationMs - ui.positionMs
+                            val nxt = ui.queue.getOrNull(ui.index + 1)
+                            if (!ui.shuffle && nxt != null && ui.durationMs > 60_000 && left in 1..30_000 && ui.song?.isPodcast != true) nxt.title else null
+                        },
+                        sleepText = sleep?.let { t ->
+                            if (t.endOfTrack) "end of song"
+                            else t.endsAtMs?.let { "${((it - System.currentTimeMillis()) / 60_000 + 1).coerceAtLeast(1)} min" }
+                        },
+                        onPull = { d -> pulling = true; sheetScope.launch { sheet.snapTo((1f - d / screenPx).coerceIn(0f, 1f)) } },
+                        onPullEnd = { d ->
+                            pulling = false
+                            if (d > 90f) { playerOnQueue = false; showPlayer = true; sheetScope.launch { sheet.animateTo(0f, tween(240)) } }
+                            else sheetScope.launch { sheet.animateTo(1f, tween(200)) }
+                        },
                     ) else NavigationBar(tonalElevation = 0.dp, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                         tabs.forEach { tab ->
                             val selected = currentTab == tab.route
@@ -297,11 +329,11 @@ fun NaadaRoot(
                     }
                 }
 
-                AnimatedVisibility(
-                    visible = showPlayer && ui.song != null,
-                    enter = slideInVertically(tween(320)) { it } + fadeIn(),
-                    exit = slideOutVertically(tween(260)) { it } + fadeOut(),
-                    modifier = Modifier.align(Alignment.BottomCenter),
+                if (ui.song != null && sheet.value < 1f) Box(
+                    Modifier.fillMaxSize().graphicsLayer {
+                        translationY = sheet.value * size.height
+                        alpha = (1.6f - sheet.value * 1.2f).coerceIn(0f, 1f)
+                    }
                 ) {
                     NowPlayingScreen(onClose = { showPlayer = false }, startOnQueue = playerOnQueue)
                 }

@@ -244,9 +244,14 @@ fun CoverCard(
     modifier: Modifier = Modifier,
     width: Dp = 148.dp,
     circle: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
 ) {
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     Column(
-        modifier.width(width).clip(RoundedCornerShape(12.dp)).combinedClickableSimple(onClick).padding(4.dp)
+        modifier.width(width).clip(RoundedCornerShape(12.dp))
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick?.let { f ->
+                { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); f() }
+            }).padding(4.dp)
     ) {
         Artwork(
             image, Modifier.fillMaxWidth().height(width - 8.dp),
@@ -305,9 +310,12 @@ fun ArtistShelf(title: String, artists: List<Artist>, onOpen: (Artist) -> Unit) 
 fun SongCardShelf(title: String, songs: List<Song>, onPlay: (Int) -> Unit, action: String? = null, onAction: (() -> Unit)? = null) {
     if (songs.isEmpty()) return
     SectionHeader(title, action = action, onAction = onAction)
+    // Long-press a card for the song's quick actions (play next, like, download…).
+    var menuFor by remember { mutableStateOf<Song?>(null) }
     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(songs.size) { i -> val s = songs[i]; CoverCard(s.title, s.artist, s.image, { onPlay(i) }) }
+        items(songs.size) { i -> val s = songs[i]; CoverCard(s.title, s.artist, s.image, { onPlay(i) }, onLongClick = { menuFor = s }) }
     }
+    menuFor?.let { SongActionsSheet(it, onDismiss = { menuFor = null }) }
 }
 
 @Composable
@@ -328,8 +336,13 @@ fun MessageBox(
         modifier.fillMaxWidth().padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(icon, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(12.dp))
+        Box(
+            Modifier.size(88.dp).clip(CircleShape).background(
+                androidx.compose.ui.graphics.Brush.radialGradient(listOf(
+                    MaterialTheme.colorScheme.primary.copy(alpha = .28f), MaterialTheme.colorScheme.primary.copy(alpha = .04f)))),
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, null, Modifier.size(42.dp), tint = MaterialTheme.colorScheme.primary) }
+        Spacer(Modifier.height(14.dp))
         Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
         Spacer(Modifier.height(4.dp))
         Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)

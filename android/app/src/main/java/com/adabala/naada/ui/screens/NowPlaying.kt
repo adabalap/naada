@@ -87,6 +87,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
@@ -145,8 +146,10 @@ fun NowPlayingScreen(onClose: () -> Unit, startOnQueue: Boolean = false) {
             Modifier.fillMaxSize()
                 .graphicsLayer { translationY = dragY.coerceAtLeast(0f) }
                 .background(
-                    if (orbit) Brush.verticalGradient(listOf(bgTop.copy(alpha = .55f).compositeOver(Color(0xFF05060B)), Color(0xFF05060B), Color(0xFF020308)))
-                    else Brush.verticalGradient(listOf(bgTop, Color(0xFF0B0710)))
+                    if (orbit) Brush.verticalGradient(listOf(
+                        (art?.vibrant ?: bgTop).copy(alpha = .38f).compositeOver(bgTop.copy(alpha = .7f).compositeOver(Color(0xFF05060B))),
+                        bgTop.copy(alpha = .35f).compositeOver(Color(0xFF05060B)), Color(0xFF020308)))
+                    else Brush.verticalGradient(listOf((art?.vibrant ?: bgTop).copy(alpha = .35f).compositeOver(bgTop), bgTop, Color(0xFF0B0710)))
                 )
         ) {
             if (orbit) com.adabala.naada.ui.components.Starfield()
@@ -186,6 +189,9 @@ fun NowPlayingScreen(onClose: () -> Unit, startOnQueue: Boolean = false) {
                     }
                 }
 
+                // The current lyric line, live under the cover (tap for all lyrics).
+                if (!song.isPodcast && panel == Panel.Art) LiveLyricLine(song, ui.positionMs, art?.vibrant) { panel = Panel.Lyrics }
+
                 // Title row (the artist name opens the artist)
                 val goToArtist = com.adabala.naada.ui.components.rememberGoToArtist()
                 if (!song.isPodcast) com.adabala.naada.ui.components.GestureTip("tip_player",
@@ -219,17 +225,21 @@ fun NowPlayingScreen(onClose: () -> Unit, startOnQueue: Boolean = false) {
                     } else IconButton(onClick = graph.player::toggleShuffle) {
                         Icon(Icons.Rounded.Shuffle, "Shuffle", tint = if (ui.shuffle) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = .7f))
                     }
-                    IconButton(onClick = graph.player::previous, modifier = Modifier.size(56.dp)) {
+                    val tapFeel = LocalHapticFeedback.current
+                    val big = com.adabala.naada.ui.theme.LocalLargeButtons.current
+                    IconButton(onClick = { tapFeel.performHapticFeedback(HapticFeedbackType.TextHandleMove); graph.player.previous() }, modifier = Modifier.size(56.dp)) {
                         Icon(Icons.Rounded.SkipPrevious, "Previous", tint = Color.White, modifier = Modifier.size(40.dp))
                     }
                     Box(
-                        Modifier.size(76.dp).clip(CircleShape).background(Color.White).clickable(onClick = graph.player::togglePlay),
+                        Modifier.size(if (big) 88.dp else 76.dp).clip(CircleShape).background(Color.White)
+                            .clickable { tapFeel.performHapticFeedback(HapticFeedbackType.TextHandleMove); graph.player.togglePlay() },
                         contentAlignment = Alignment.Center
                     ) {
                         if (ui.buffering && !ui.isPlaying) CircularProgressIndicator(Modifier.size(30.dp), color = Color.Black, strokeWidth = 3.dp)
-                        else Icon(if (ui.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Play/pause", tint = Color.Black, modifier = Modifier.size(42.dp))
+                        else Icon(if (ui.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Play/pause",
+                            tint = art?.dark?.takeIf { it.luminance() < .35f } ?: Color.Black, modifier = Modifier.size(42.dp))
                     }
-                    IconButton(onClick = graph.player::next, modifier = Modifier.size(56.dp)) {
+                    IconButton(onClick = { tapFeel.performHapticFeedback(HapticFeedbackType.TextHandleMove); graph.player.next() }, modifier = Modifier.size(56.dp)) {
                         Icon(Icons.Rounded.SkipNext, "Next", tint = Color.White, modifier = Modifier.size(40.dp))
                     }
                     if (song.isPodcast) IconButton(onClick = { graph.player.skipBy(30_000) }) {
@@ -298,8 +308,10 @@ private fun ArtPanel(song: Song, ui: PlayerUi) {
     LaunchedEffect(heart) {
         if (heart > 0) { heartAlpha.snapTo(1f); heartAlpha.animateTo(0f, tween(900)) }
     }
+    val likeFeel = LocalHapticFeedback.current
     val likeTap = Modifier.pointerInput(song.id) {
         detectTapGestures(onDoubleTap = {
+            likeFeel.performHapticFeedback(HapticFeedbackType.LongPress)
             if (graph.library.library.value.likes.none { it.id == song.id }) graph.library.toggleLike(song)
             heart++
         })
@@ -445,10 +457,46 @@ private object Romanizer {
 
 private fun isLatin(s: String) = s.all { it.code < 0x0250 }
 
+/** One fetch per song, shared by the live line and the lyrics panel. */
+private object LyricsCache {
+    private val map = object : LinkedHashMap<String, com.adabala.naada.data.Lyrics>(16, .75f, true) {
+        override fun removeEldestEntry(e: MutableMap.MutableEntry<String, com.adabala.naada.data.Lyrics>?) = size > 30
+    }
+    suspend fun get(graph: com.adabala.naada.AppGraph, song: Song): com.adabala.naada.data.Lyrics =
+        synchronized(map) { map[song.id] } ?: graph.api.lyrics(song).also { synchronized(map) { map[song.id] = it } }
+}
+
+/** The line being sung right now, with the next one faded beneath it. Only for synced lyrics. */
+@Composable
+private fun LiveLyricLine(song: Song, positionMs: Long, accent: Color?, onOpen: () -> Unit) {
+    val graph = LocalGraph.current
+    var lines by remember(song.id) { mutableStateOf<List<LrcLine>>(emptyList()) }
+    LaunchedEffect(song.id) {
+        lines = runCatching { parseLrc(LyricsCache.get(graph, song).synced) }.getOrDefault(emptyList()).filter { it.text.isNotBlank() }
+    }
+    if (lines.isEmpty()) return
+    val i = lines.indexOfLast { it.timeMs <= positionMs + 300 }
+    val now = lines.getOrNull(i)?.text ?: "♪"
+    val next = lines.getOrNull(i + 1)?.text
+    Column(
+        Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(14.dp))
+            .background((accent ?: Color.White).copy(alpha = .12f)).clickable(onClick = onOpen)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        AnimatedContent(now, transitionSpec = { (fadeIn(tween(250)) togetherWith fadeOut(tween(150))) }, label = "lyric") { t ->
+            Text(t, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        if (next != null) Text(next, color = Color.White.copy(alpha = .45f), style = MaterialTheme.typography.bodySmall,
+            textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
 @Composable
 private fun LyricsPanel(song: Song, positionMs: Long) {
     val graph = LocalGraph.current
-    val l = rememberLoader(song.id) { graph.api.lyrics(song) }
+    val l = rememberLoader(song.id) { LyricsCache.get(graph, song) }
     var roman by remember { mutableStateOf(false) }
     var showMeaning by remember { mutableStateOf(false) }
     var meanings by remember(song.id) { mutableStateOf<List<String>?>(null) }

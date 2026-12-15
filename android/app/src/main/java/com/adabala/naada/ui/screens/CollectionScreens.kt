@@ -205,7 +205,7 @@ fun CollectionScaffold(
                 "Swipe a song right to play it next, left to add it to the queue. Long-press to select several.",
                 Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
         }
-        if (songs.isEmpty()) item { MessageBox(emptyTitle, emptyBody, icon = emptyIcon) }
+        if (songs.isEmpty()) item { MessageBox(emptyTitle, emptyBody, icon = emptyIcon, action = "Find music", onAction = { nav.search() }) }
         if (reordering && onReorder != null) itemsIndexed(rows) { i, s ->
             SongRow(
                 s, onClick = {}, onMore = {}, modifier = reorder.rowModifier(i)

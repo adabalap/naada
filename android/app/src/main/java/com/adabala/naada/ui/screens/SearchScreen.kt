@@ -44,6 +44,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.adabala.naada.ui.components.rememberLoader
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -178,9 +186,12 @@ fun SearchScreen(startVoice: Boolean = false) {
         }
 
         if (query.trim().length < 2) {
-            RecentSearches(settings.recentSearches, onPick = { query = it }, onClear = {
-                scope.launch { graph.settings.clearRecentSearches() }
-            })
+            Column(Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                if (settings.recentSearches.isNotEmpty()) RecentSearches(settings.recentSearches.take(5), onPick = { query = it; commit() }, onClear = {
+                    scope.launch { graph.settings.clearRecentSearches() }
+                })
+                SearchStart(onPick = { query = it; commit() })
+            }
             return@Column
         }
 
@@ -249,6 +260,68 @@ private fun RecentSearches(recents: List<String>, onPick: (String) -> Unit, onCl
             Icon(Icons.Rounded.History, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.width(16.dp))
             Text(r, style = MaterialTheme.typography.bodyLarge)
+        }
+    }
+}
+
+
+/** What Search shows before you type: trending searches, quick ways in, and moods. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun SearchStart(onPick: (String) -> Unit) {
+    val graph = LocalGraph.current
+    val nav = LocalNav.current
+    val lang = graph.currentLang()
+    val cs = MaterialTheme.colorScheme
+    val trending = rememberLoader("trend-$lang") { graph.api.hits(lang).items.take(10).map { it.song.title } }
+    val names = (trending.state as? Load.Ready)?.value.orEmpty()
+
+    if (names.isNotEmpty()) {
+        Text("Trending now", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 6.dp))
+        androidx.compose.foundation.layout.FlowRow(
+            Modifier.padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            names.forEachIndexed { i, n ->
+                androidx.compose.material3.AssistChip(onClick = { onPick(n) },
+                    label = { Text("${i + 1}  $n", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+                    leadingIcon = { Icon(Icons.AutoMirrored.Rounded.TrendingUp, null, Modifier.size(16.dp)) })
+            }
+        }
+    }
+
+    Text("Jump into", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 20.dp, top = 20.dp, bottom = 8.dp))
+    val label = lang.replaceFirstChar { it.uppercase() }
+    val tiles = listOf(
+        Triple("Naada Top 50", "$label chart", listOf(Color(0xFF7C3AED), Color(0xFFE11D75))) to { nav.hits(lang) },
+        Triple("Fresh releases", "New film songs", listOf(Color(0xFF0EA5E9), Color(0xFF10B981))) to { nav.fresh(lang) },
+        Triple("Podcasts", "Shows & news", listOf(Color(0xFFF59E0B), Color(0xFFEF4444))) to { nav.podcasts() },
+        Triple("Focus", "Music to work to", listOf(Color(0xFF6366F1), Color(0xFF06B6D4))) to { nav.focus() },
+    )
+    tiles.chunked(2).forEach { row ->
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            row.forEach { (t, go) ->
+                Column(
+                    Modifier.weight(1f).height(84.dp).clip(RoundedCornerShape(16.dp))
+                        .background(androidx.compose.ui.graphics.Brush.linearGradient(t.third)).clickable { go() }.padding(14.dp)
+                ) {
+                    Text(t.first, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                    Text(t.second, color = Color.White.copy(alpha = .85f), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+    }
+
+    Text("Moods", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 20.dp, top = 20.dp, bottom = 6.dp))
+    androidx.compose.foundation.layout.FlowRow(
+        Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        listOf("Melody" to "soft melodious songs", "Romantic" to "romantic love songs", "Party" to "high energy party songs",
+            "Devotional" to "devotional songs", "Sad" to "sad emotional songs", "Workout" to "energetic workout songs",
+            "Retro" to "classic old hits", "Sleep" to "calm sleepy songs").forEach { (l, prompt) ->
+            androidx.compose.material3.SuggestionChip(onClick = { nav.mood(prompt) }, label = { Text(l) },
+                colors = androidx.compose.material3.SuggestionChipDefaults.suggestionChipColors(containerColor = cs.surfaceContainerHigh))
         }
     }
 }

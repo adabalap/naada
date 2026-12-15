@@ -33,6 +33,7 @@ data class AppSettings(
     val fadeSongs: Boolean = true,       // fade out the end / fade in the next song
     val smartDownloads: Boolean = false, // keep liked / Top 50 / mixes downloaded on Wi-Fi
     val smartLimitGb: Int = 2,
+    val largeButtons: Boolean = false,   // bigger tap targets everywhere
     val textScale: Float = 1f,           // 1.0 / 1.15 / 1.3
 )
 
@@ -50,6 +51,7 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
         val evenVolume = booleanPreferencesKey("even_volume")
         val fadeSongs = booleanPreferencesKey("fade_songs")
         val smartDownloads = booleanPreferencesKey("smart_downloads")
+        val largeButtons = booleanPreferencesKey("large_buttons")
         val smartLimitGb = androidx.datastore.preferences.core.intPreferencesKey("smart_limit_gb")
         val textScale = androidx.datastore.preferences.core.floatPreferencesKey("text_scale")
         val orbitIntro = booleanPreferencesKey("orbit_intro")
@@ -74,6 +76,7 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
             fadeSongs = p[K.fadeSongs] ?: true,
             smartDownloads = p[K.smartDownloads] ?: false,
             smartLimitGb = p[K.smartLimitGb] ?: 2,
+            largeButtons = p[K.largeButtons] ?: false,
             textScale = p[K.textScale] ?: 1f,
         )
     }
@@ -105,6 +108,7 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
     suspend fun setFadeSongs(on: Boolean) = context.dataStore.edit { it[K.fadeSongs] = on }
     suspend fun setSmartDownloads(on: Boolean) = context.dataStore.edit { it[K.smartDownloads] = on }
     suspend fun setSmartLimitGb(gb: Int) = context.dataStore.edit { it[K.smartLimitGb] = gb }
+    suspend fun setLargeButtons(on: Boolean) = context.dataStore.edit { it[K.largeButtons] = on }
     suspend fun setTextScale(v: Float) = context.dataStore.edit { it[K.textScale] = v }
 
     init {

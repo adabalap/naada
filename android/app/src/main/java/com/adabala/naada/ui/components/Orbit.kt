@@ -18,6 +18,9 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.foundation.layout.Arrangement
@@ -259,35 +262,49 @@ fun NowIsland(
     onPlayPause: () -> Unit,
     onSkip: (next: Boolean) -> Unit,
     onDismiss: () -> Unit,
+    accent: Color? = null,
+    upNext: String? = null,
+    sleepText: String? = null,
+    onPull: (Float) -> Unit = {},
+    onPullEnd: (Float) -> Unit = { if (it > 60f) onOpen() },
 ) {
     val style = LocalNaadaStyle.current
     val cs = MaterialTheme.colorScheme
     val haptics = LocalHapticFeedback.current
+    val big = com.adabala.naada.ui.theme.LocalLargeButtons.current
     val shape = RoundedCornerShape(30.dp)
+    // The bar takes on the colours of the playing song's cover.
+    val tint by androidx.compose.animation.animateColorAsState(accent ?: cs.primary, androidx.compose.animation.core.tween(700), label = "islandTint")
+    val bg = if (title != null && accent != null) tint.copy(alpha = .16f).compositeOver(cs.surfaceContainer) else cs.surfaceContainer
     Column(
         Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp)
-            .clip(shape).background(cs.surfaceContainer.copy(alpha = .95f))
-            .border(1.dp, Brush.horizontalGradient(listOf(cs.primary.copy(alpha = .4f), style.glow.copy(alpha = .4f))), shape)
+            .clip(shape).background(bg.copy(alpha = .96f))
+            .border(1.dp, Brush.horizontalGradient(listOf(tint.copy(alpha = .55f), style.glow.copy(alpha = .4f))), shape)
             .animateContentSize()
     ) {
         if (title != null && !collapsed) {
             var dx by remember { mutableFloatStateOf(0f) }
             var dy by remember { mutableFloatStateOf(0f) }
             Row(
-                Modifier.fillMaxWidth().height(64.dp)
+                Modifier.fillMaxWidth().height(if (big) 76.dp else 64.dp)
                     .pointerInput(title) {
                         detectDragGestures(
                             onDragEnd = {
+                                val vertical = kotlin.math.abs(dy) >= kotlin.math.abs(dx)
                                 when {
+                                    vertical && dy < -10f -> onPullEnd(-dy)
                                     kotlin.math.abs(dx) > kotlin.math.abs(dy) && dx < -120f -> { onSkip(true); haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
                                     kotlin.math.abs(dx) > kotlin.math.abs(dy) && dx > 120f -> { onSkip(false); haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
                                     dy > 100f -> { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onDismiss() }
-                                    dy < -60f -> onOpen()
                                 }
                                 dx = 0f; dy = 0f
                             },
-                            onDragCancel = { dx = 0f; dy = 0f },
-                        ) { change, d -> change.consume(); dx += d.x; dy += d.y }
+                            onDragCancel = { if (dy < 0f) onPullEnd(0f); dx = 0f; dy = 0f },
+                        ) { change, d ->
+                            change.consume(); dx += d.x; dy += d.y
+                            // Pulling up: the player rises with your finger.
+                            if (dy < 0f && kotlin.math.abs(dy) >= kotlin.math.abs(dx)) onPull(-dy)
+                        }
                     }
                     .pointerInput(title + "t") { detectTapGestures(onTap = { onOpen() }, onLongPress = { onQueue() }) }
                     .padding(start = 8.dp, end = 4.dp),
@@ -298,21 +315,34 @@ fun NowIsland(
                 Column(Modifier.weight(1f)) {
                     Text(title, maxLines = 1, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.basicMarquee())
-                    Text(artist, maxLines = 1, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                }
-                androidx.compose.material3.IconButton(onClick = { onSkip(false) }, modifier = Modifier.size(40.dp)) {
-                    Icon(Icons.Rounded.SkipPrevious, "Previous", tint = cs.onSurface)
-                }
-                androidx.compose.material3.IconButton(onClick = onPlayPause) {
-                    if (buffering && !playing) androidx.compose.material3.CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-                    else Box(Modifier.size(40.dp).clip(CircleShape).background(cs.primary), contentAlignment = Alignment.Center) {
-                        Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            "Play/pause", tint = cs.onPrimary, modifier = Modifier.size(26.dp))
+                    // Near the end of a song, peek at what's coming next.
+                    androidx.compose.animation.Crossfade(upNext, label = "upNext") { next ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (sleepText != null && next == null) {
+                                Icon(Icons.Rounded.Bedtime, null, tint = style.glow, modifier = Modifier.size(13.dp))
+                                Text(" $sleepText · ", style = MaterialTheme.typography.bodySmall, color = style.glow, maxLines = 1)
+                            }
+                            Text(if (next != null) "Up next · $next" else artist, maxLines = 1, style = MaterialTheme.typography.bodySmall,
+                                color = if (next != null) tint else cs.onSurfaceVariant,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        }
                     }
                 }
-                androidx.compose.material3.IconButton(onClick = { onSkip(true) }, modifier = Modifier.size(40.dp)) {
-                    Icon(Icons.Rounded.SkipNext, "Next", tint = cs.onSurface)
+                val small = if (big) 48.dp else 40.dp
+                val tap = { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+                androidx.compose.material3.IconButton(onClick = { tap(); onSkip(false) }, modifier = Modifier.size(small)) {
+                    Icon(Icons.Rounded.SkipPrevious, "Previous", tint = cs.onSurface, modifier = Modifier.size(if (big) 30.dp else 24.dp))
+                }
+                androidx.compose.material3.IconButton(onClick = { tap(); onPlayPause() }, modifier = Modifier.size(if (big) 56.dp else 48.dp)) {
+                    if (buffering && !playing) androidx.compose.material3.CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                    else Box(Modifier.size(if (big) 52.dp else 40.dp).clip(CircleShape).background(tint), contentAlignment = Alignment.Center) {
+                        Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            "Play/pause", tint = if (tint.luminance() > .5f) Color.Black else Color.White,
+                            modifier = Modifier.size(if (big) 32.dp else 26.dp))
+                    }
+                }
+                androidx.compose.material3.IconButton(onClick = { tap(); onSkip(true) }, modifier = Modifier.size(small)) {
+                    Icon(Icons.Rounded.SkipNext, "Next", tint = cs.onSurface, modifier = Modifier.size(if (big) 30.dp else 24.dp))
                 }
                 androidx.compose.material3.IconButton(onClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onDismiss() },
                     modifier = Modifier.size(36.dp)) {

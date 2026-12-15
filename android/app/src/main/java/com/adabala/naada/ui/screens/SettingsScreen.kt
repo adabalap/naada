@@ -159,6 +159,15 @@ fun SettingsScreen() {
                         onClick = { scope.launch { graph.settings.setTextScale(v) } }, label = { Text(label) })
                 }
             }
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Larger buttons", style = MaterialTheme.typography.bodyLarge)
+                    Text("Bigger play, skip and menu buttons — easier one-handed or for older eyes",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(checked = settings.largeButtons, onCheckedChange = { on -> scope.launch { graph.settings.setLargeButtons(on) } })
+            }
         }
 
         Section("Account") { AccountSection() }

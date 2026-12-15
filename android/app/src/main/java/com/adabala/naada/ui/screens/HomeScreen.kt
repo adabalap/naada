@@ -68,6 +68,8 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.ui.Modifier
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -152,14 +154,23 @@ fun HomeScreen() {
                     "The song bar: tap to open the player, long-press for the queue, or swipe it left/right to skip.",
                     Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             }
+            item { MomentCard(mixes) }
             item { HitsTiles(lang) }
 
-            if (recent.isNotEmpty()) item {
-                SongCardShelf("Jump back in", recent, onPlay = { graph.player.play(recent, it) }, action = "History", onAction = nav::history)
+            // Home follows the day: new music first in the morning, your mixes first in the evening.
+            val hour = java.time.LocalTime.now().hour
+            val jump: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
+                if (recent.isNotEmpty()) item {
+                    SongCardShelf("Jump back in", recent, onPlay = { graph.player.play(recent, it) }, action = "History", onAction = nav::history)
+                }
             }
-            if (mixes.isNotEmpty()) item { MadeForYouShelf(mixes) }
-            item { FollowedShelf() }
-            item { FreshShelf(lang) }
+            val made: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = { if (mixes.isNotEmpty()) item { MadeForYouShelf(mixes) } }
+            val fresh: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = { item { FollowedShelf() }; item { FreshShelf(lang) } }
+            when (hour) {
+                in 5..10 -> { fresh(); jump(); made() }
+                in 17..23, in 0..4 -> { made(); jump(); fresh() }
+                else -> { jump(); made(); fresh() }
+            }
 
             when (val s = home.state) {
                 is Load.Loading -> item { LoadingBox() }
@@ -370,6 +381,58 @@ private fun FreshShelf(lang: String) {
     if (singles.isEmpty()) return
     SongCardShelf("Fresh from the films", singles.take(15), onPlay = { graph.player.play(singles, it) },
         action = "See all", onAction = { nav.fresh(lang) })
+}
+
+/**
+ * One suggestion that fits the time of day — the briefing in the morning, focus
+ * in the afternoon, your mix in the evening, wind-down with a sleep timer at
+ * night. "Not now" hides it until the next part of the day.
+ */
+@Composable
+private fun MomentCard(mixes: List<com.adabala.naada.data.Mix>) {
+    val graph = LocalGraph.current
+    val nav = LocalNav.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val prefs = remember { context.getSharedPreferences("tips", android.content.Context.MODE_PRIVATE) }
+    val hour = java.time.LocalTime.now().hour
+    val part = when (hour) { in 5..10 -> "morning"; in 11..16 -> "day"; in 17..20 -> "evening"; else -> "night" }
+    val key = "moment_${java.time.LocalDate.now()}_$part"
+    var hidden by remember(key) { mutableStateOf(prefs.getBoolean(key, false)) }
+    if (hidden) return
+    data class M(val icon: androidx.compose.ui.graphics.vector.ImageVector, val title: String, val body: String, val action: String, val go: () -> Unit,
+                 val extra: String? = null, val extraGo: (() -> Unit)? = null)
+    val m = when (part) {
+        "morning" -> M(Icons.Rounded.WbSunny, "Start your day", "Your briefing: news and podcasts in your order.", "Play briefing",
+            { scope.launch { if (graph.player.awaitReady()) playMyBriefing(graph, context) } })
+        "day" -> M(Icons.Rounded.CenterFocusStrong, "Need to concentrate?", "A focus session with music that stays out of your way.", "Start focus", { nav.focus() })
+        "evening" -> mixes.firstOrNull()?.let { mix ->
+            M(Icons.Rounded.AutoAwesome, "Your evening mix", mix.title + " — made from what you play.", "Play", { graph.player.play(mix.songs, 0) })
+        } ?: M(Icons.Rounded.AutoAwesome, "Evening wind-down", "Soft melodies for the end of the day.", "Play", { nav.mood("soft evening melodies") })
+        else -> M(Icons.Rounded.Bedtime, "Winding down?", "Calm songs, and the music stops by itself.", "Calm songs", { nav.mood("calm sleepy songs") },
+            "Sleep in 30 min", { graph.player.setSleepTimer(30); com.adabala.naada.ui.toast(context, "Music will stop in 30 minutes") })
+    }
+    val cs = MaterialTheme.colorScheme
+    Row(
+        Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp))
+            .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(cs.primary.copy(alpha = .22f), cs.surfaceContainerHigh)))
+            .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Icon(m.icon, null, tint = cs.primary, modifier = Modifier.padding(top = 2.dp).size(26.dp))
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(m.title, style = MaterialTheme.typography.titleMedium)
+            Text(m.body, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+            Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.FilledTonalButton(onClick = m.go) { Text(m.action) }
+                if (m.extra != null && m.extraGo != null) androidx.compose.material3.OutlinedButton(onClick = m.extraGo) { Text(m.extra) }
+            }
+        }
+        IconButton(onClick = { prefs.edit().putBoolean(key, true).apply(); hidden = true }) {
+            Icon(Icons.Rounded.Close, "Not now", tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
+        }
+    }
 }
 
 /** New songs and albums from artists you follow (tap Follow on an artist's page). */

@@ -139,7 +139,7 @@ class MainActivity : ComponentActivity() {
         val choice = ThemeChoice.of(settings.theme)
         NaadaTheme(
             choice = choice, accent = if (settings.followArt) art?.vibrant else null,
-            reduceMotion = settings.reduceMotion, textScale = settings.textScale,
+            reduceMotion = settings.reduceMotion, textScale = settings.textScale, largeButtons = settings.largeButtons,
         ) {
             val dark = LocalNaadaStyle.current.dark
             // Fully transparent system bars, with icon colours that match the
