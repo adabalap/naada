@@ -148,6 +148,18 @@ class PlaybackService : MediaLibraryService() {
             .build()
 
         player.addListener(PlayerEvents())
+        // Wake-up routine: switch to the alarm volume while it's ringing.
+        scope.launch {
+            graph.player.alarmAudio.collect { alarm ->
+                player.setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(if (alarm) C.USAGE_ALARM else C.USAGE_MEDIA)
+                        .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                        .build(),
+                    /* handleAudioFocus = */ true
+                )
+            }
+        }
 
         val openApp = PendingIntent.getActivity(
             this, 0,

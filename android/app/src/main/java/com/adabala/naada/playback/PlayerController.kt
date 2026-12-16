@@ -54,6 +54,13 @@ class PlayerController(
     private val podcasts: PodcastProgress,
 ) {
     private var controller: MediaController? = null
+
+    /**
+     * True while the wake-up routine is ringing: the music then plays on the
+     * phone's ALARM volume (like a normal alarm), not the media volume, so a
+     * media volume left at zero last night can't make the alarm silent.
+     */
+    val alarmAudio = MutableStateFlow(false)
     private val _ui = MutableStateFlow(PlayerUi())
     val ui: StateFlow<PlayerUi> = _ui.asStateFlow()
 
@@ -129,11 +136,11 @@ class PlayerController(
     /** Raise the volume gently from near-silent, for the wake-up alarm. */
     fun fadeIn(seconds: Int) {
         val c = controller ?: return
-        c.volume = 0.08f
+        c.volume = 0.25f
         scope.launch {
             for (i in 1..seconds) {
                 delay(1000)
-                controller?.volume = (0.08f + 0.92f * i / seconds).coerceAtMost(1f)
+                controller?.volume = (0.25f + 0.75f * i / seconds).coerceAtMost(1f)
             }
         }
     }

@@ -174,10 +174,14 @@ object RoutineRunner {
         }.getOrDefault(emptyList())
         val music = if (r.music) g.library.recentSongs(25).shuffled() else emptyList()
         val queue = (opening + news + music).distinctBy { it.id }
-        if (queue.isEmpty()) return
-        // Set the volume low before the first note, then let it rise.
-        if (r.fadeIn) g.player.fadeIn(45) else g.player.setVolume(1f)
-        g.player.play(queue, 0)
+        // No internet at wake-up? Fall back to songs saved on the phone.
+        val offline = g.playback.downloads.value.keys
+        val playable = queue.ifEmpty { g.library.library.value.likes.filter { it.id in offline }.shuffled().take(10) }
+        if (playable.isEmpty()) return
+        g.player.alarmAudio.value = true
+        // Start gently, then let it rise.
+        if (r.fadeIn) g.player.fadeIn(30) else g.player.setVolume(1f)
+        g.player.play(playable, 0)
     }
 }
 

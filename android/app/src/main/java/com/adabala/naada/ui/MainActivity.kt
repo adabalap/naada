@@ -115,6 +115,7 @@ class MainActivity : ComponentActivity() {
         graph.player.connect()
         graph.updater.checkInBackground()
         repairCoversDaily()
+        graph.player.alarmAudio.value = false   // normal listening uses the media volume
         graph.scope.launch { kotlinx.coroutines.delay(15_000); graph.smart.run() }
         handleIntent(intent)
 
