@@ -159,7 +159,9 @@ private fun orbitScheme(bg: Color, primary: Color, glow: Color, text: Color, sub
     val s3 = mix(mix(bg, primary, 0.16f), Color.White, 0.05f)
     return darkColorScheme(
         primary = primary, onPrimary = bg, primaryContainer = mix(bg, primary, 0.28f), onPrimaryContainer = text,
-        secondary = glow, onSecondary = bg, secondaryContainer = mix(bg, glow, 0.22f), onSecondaryContainer = text,
+        // Selected chips, toggles and tonal buttons use the main accent, so every
+        // "chosen" thing in the app looks the same.
+        secondary = glow, onSecondary = bg, secondaryContainer = mix(bg, primary, 0.30f), onSecondaryContainer = text,
         tertiary = glow, onTertiary = bg,
         background = bg, onBackground = text, surface = bg, onSurface = text,
         surfaceVariant = s2, onSurfaceVariant = sub,
@@ -193,14 +195,28 @@ private val OrbitShapes = Shapes(
     medium = RoundedCornerShape(18.dp), large = RoundedCornerShape(26.dp), extraLarge = RoundedCornerShape(34.dp),
 )
 
+/**
+ * Sora — a rounded geometric face for headings and titles (bundled, open
+ * licence). Body text stays on the phone's own font, which also carries
+ * Telugu, Hindi and Tamil.
+ */
+@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+private fun sora(w: Int) = androidx.compose.ui.text.font.Font(
+    com.adabala.naada.R.font.sora, FontWeight(w),
+    variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(androidx.compose.ui.text.font.FontVariation.weight(w)),
+)
+val Sora = androidx.compose.ui.text.font.FontFamily(sora(400), sora(500), sora(600), sora(700), sora(800))
+
 private val BaseType = Typography().let { t ->
     t.copy(
-        headlineLarge = t.headlineLarge.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp),
-        headlineMedium = t.headlineMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp),
-        headlineSmall = t.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
-        titleLarge = t.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-        titleMedium = t.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-        labelLarge = t.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+        displaySmall = t.displaySmall.copy(fontFamily = Sora, fontWeight = FontWeight.Bold),
+        headlineLarge = t.headlineLarge.copy(fontFamily = Sora, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp),
+        headlineMedium = t.headlineMedium.copy(fontFamily = Sora, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp),
+        headlineSmall = t.headlineSmall.copy(fontFamily = Sora, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.3).sp),
+        titleLarge = t.titleLarge.copy(fontFamily = Sora, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp),
+        titleMedium = t.titleMedium.copy(fontFamily = Sora, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp),
+        titleSmall = t.titleSmall.copy(fontFamily = Sora, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp),
+        labelLarge = t.labelLarge.copy(fontFamily = Sora, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp),
     )
 }
 
@@ -221,7 +237,7 @@ private val ToonShapes = Shapes(
     medium = RoundedCornerShape(20.dp), large = RoundedCornerShape(28.dp), extraLarge = RoundedCornerShape(36.dp),
 )
 
-val SectionTitle = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp)
+val SectionTitle = TextStyle(fontFamily = Sora, fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp)
 
 /** Resolves a choice to colours + style. Exposed so the picker can preview. */
 @Composable

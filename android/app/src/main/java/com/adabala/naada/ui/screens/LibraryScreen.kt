@@ -59,6 +59,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.adabala.naada.data.SyncState
 import com.adabala.naada.ui.LocalGraph
 import com.adabala.naada.ui.components.ScrollToTopButton
@@ -206,11 +207,8 @@ fun LibraryScreen() {
                         androidx.compose.material3.FilterChip(selected = sort == key, onClick = { sort = key }, label = { Text(label) })
                     }
                 }
-                if (lib.folders.isNotEmpty() && topPlaylists.isNotEmpty()) Text(
-                    "Tip: long-press a playlist and drop it on a folder.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 20.dp)
-                )
+                if (lib.folders.isNotEmpty() && topPlaylists.isNotEmpty()) com.adabala.naada.ui.components.GestureTip(
+                    "tip_folder_drag", "Long-press a playlist and drop it on a folder to file it.")
             }
             if (entries.isEmpty() && q.isEmpty()) item {
                 Text(
@@ -263,7 +261,7 @@ private fun QuickTile(title: String, subtitle: String, icon: ImageVector, brush:
  * 2 side by side, 3 as one big + two small, 4 as 2×2.
  */
 @Composable
-fun PlaylistMosaic(images: List<String>, size: androidx.compose.ui.unit.Dp = 56.dp, mixed: Boolean = false) {
+fun PlaylistMosaic(images: List<String>, size: androidx.compose.ui.unit.Dp = 56.dp, mixed: Boolean = false, title: String = "") {
     val distinct = images.filter { !com.adabala.naada.ui.components.isPlaceholderArt(it) }.distinct()
     val imgs = when {
         mixed -> distinct.take(4)
@@ -273,7 +271,16 @@ fun PlaylistMosaic(images: List<String>, size: androidx.compose.ui.unit.Dp = 56.
     val sq = RoundedCornerShape(0.dp)
     Box(Modifier.size(size).clip(RoundedCornerShape(LocalNaadaStyle.current.corner * 0.7f)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
         when (imgs.size) {
-            0 -> Icon(Icons.AutoMirrored.Rounded.QueueMusic, null, Modifier.align(Alignment.Center), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            // No covers yet: a colour of its own with the playlist's first letter.
+            0 -> if (title.isNotBlank()) Box(
+                Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.linearGradient(
+                    listOf(MaterialTheme.colorScheme.primary.copy(alpha = .55f), LocalNaadaStyle.current.glow.copy(alpha = .35f)))),
+                contentAlignment = Alignment.Center,
+            ) {
+                androidx.compose.material3.Text(title.trim().take(1).uppercase(), color = androidx.compose.ui.graphics.Color.White,
+                    fontFamily = com.adabala.naada.ui.theme.Sora, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    fontSize = (size.value * 0.36f).coerceAtLeast(14f).sp)
+            } else Icon(Icons.AutoMirrored.Rounded.QueueMusic, null, Modifier.align(Alignment.Center), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             1 -> Artwork(imgs[0], Modifier.fillMaxSize(), shape = sq)
             2 -> Row(Modifier.fillMaxSize()) {
                 Artwork(imgs[0], Modifier.weight(1f).fillMaxHeight(), shape = sq)

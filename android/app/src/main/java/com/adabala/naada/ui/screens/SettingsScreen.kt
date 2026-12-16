@@ -116,7 +116,13 @@ fun SettingsScreen() {
         }
 
         Section("Appearance") {
-            Text("Orbit themes", style = MaterialTheme.typography.bodyLarge)
+            val current = ThemeChoice.of(settings.theme)
+            Text("${current.label} — ${current.blurb}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Orbit themes", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                Text("${ThemeChoice.entries.count { it.orbit }} · swipe →", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             Spacer(Modifier.height(8.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(ThemeChoice.entries.filter { it.orbit }) { t ->
@@ -124,15 +130,16 @@ fun SettingsScreen() {
                 }
             }
             Spacer(Modifier.height(10.dp))
-            Text("Classic themes", style = MaterialTheme.typography.bodyLarge)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Classic themes", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                Text("${ThemeChoice.entries.count { !it.orbit }} · swipe →", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             Spacer(Modifier.height(8.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(ThemeChoice.entries.filter { !it.orbit }) { t ->
                     ThemeCard(t, selected = settings.theme == t.id) { scope.launch { graph.settings.setTheme(t.id) } }
                 }
             }
-            Spacer(Modifier.height(4.dp))
-            Text(ThemeChoice.of(settings.theme).blurb, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {

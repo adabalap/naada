@@ -1,5 +1,17 @@
 package com.adabala.naada.ui.screens
 
+import com.adabala.naada.ui.components.Load
+
+import com.adabala.naada.ui.components.rememberLoader
+
+import androidx.compose.material3.OutlinedTextField
+
+import androidx.compose.material3.AlertDialog
+
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+
+import androidx.compose.material.icons.rounded.Edit
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -93,7 +105,6 @@ import kotlinx.coroutines.launch
 @Composable
 private fun HubHeader(kicker: String, title: String) {
     Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp)) {
-        HudLabel(kicker)
         Text(title, style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -130,49 +141,89 @@ private fun TileGrid(tiles: List<@Composable (Modifier) -> Unit>) {
 
 // ── Explore: search + every way to discover ─────────────────────────────────
 
-private val MOODS = listOf("Rainy evening melodies", "Road trip energy", "Devotional morning", "Late-night unwind",
-    "90s Telugu classics", "Workout pump", "Romantic duets", "Party hits")
+private val MOODS = listOf(
+    Triple("Rainy evening", "Rainy evening melodies", listOf(Color(0xFF334155), Color(0xFF0EA5E9))),
+    Triple("Road trip", "Road trip energy", listOf(Color(0xFFF97316), Color(0xFFEAB308))),
+    Triple("Devotional morning", "Devotional morning", listOf(Color(0xFFF59E0B), Color(0xFFDC2626))),
+    Triple("Late-night unwind", "Late-night unwind", listOf(Color(0xFF312E81), Color(0xFF7C3AED))),
+    Triple("90s classics", "90s Telugu classics", listOf(Color(0xFF9D174D), Color(0xFFF43F5E))),
+    Triple("Workout", "Workout pump", listOf(Color(0xFF16A34A), Color(0xFF65A30D))),
+    Triple("Romantic duets", "Romantic duets", listOf(Color(0xFFDB2777), Color(0xFFA855F7))),
+    Triple("Party hits", "Party hits", listOf(Color(0xFF7C3AED), Color(0xFF06B6D4))),
+)
 
 @Composable
 fun ExploreScreen() {
     val graph = LocalGraph.current
     val nav = LocalNav.current
     val lang = graph.currentLang()
-    val style = LocalNaadaStyle.current
     val cs = MaterialTheme.colorScheme
     Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
         HubHeader("Explore", "Discover")
         Row(
             Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().height(52.dp).clip(RoundedCornerShape(26.dp))
-                .background(cs.surfaceContainerHigh).border(1.dp, cs.outline, RoundedCornerShape(26.dp))
-                .clickable { nav.search() }.padding(horizontal = 18.dp),
+                .background(cs.surfaceContainerHigh).border(1.dp, cs.outlineVariant, RoundedCornerShape(26.dp))
+                .clickable { nav.search() }.padding(start = 18.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(Icons.Rounded.Search, null, tint = cs.onSurfaceVariant)
             Spacer(Modifier.width(12.dp))
-            Text("Songs, albums, artists, podcasts", color = cs.onSurfaceVariant, modifier = Modifier.weight(1f))
+            Text("Search songs, artists…", color = cs.onSurfaceVariant, maxLines = 1, modifier = Modifier.weight(1f))
             IconButton(onClick = { nav.search(voice = true) }) { Icon(Icons.Rounded.Mic, "Voice search", tint = cs.primary) }
         }
-        Spacer(Modifier.height(10.dp))
-        TileGrid(listOf(
-            { m -> HubTile(Icons.AutoMirrored.Rounded.TrendingUp, "Naada Top 50", "Combined charts by language", cs.primary, m) { nav.hits(lang) } },
-            { m -> HubTile(Icons.Rounded.NewReleases, "Fresh releases", "New and pre-release film songs", style.glow, m) { nav.fresh(lang) } },
-            { m -> HubTile(Icons.Rounded.Album, "New albums", "Latest from JioSaavn", cs.primary, m) { nav.newReleases(lang) } },
-            { m -> HubTile(Icons.AutoMirrored.Rounded.QueueMusic, "Curated playlists", "Hand-picked collections", style.glow, m) { nav.featured(lang) } },
-            { m -> HubTile(Icons.Rounded.Podcasts, "Podcasts", "Shows, in your language", cs.primary, m) { nav.podcasts() } },
-            { m -> HubTile(Icons.Rounded.Newspaper, "My briefing", "Today's news, your order", style.glow, m) { nav.briefing() } },
-            { m -> HubTile(Icons.AutoMirrored.Rounded.TrendingUp, "JioSaavn charts", "Top songs on JioSaavn", cs.primary, m) { nav.charts(lang) } },
-            { m -> HubTile(Icons.Rounded.CenterFocusStrong, "Focus", "Timed sessions with music", style.glow, m) { nav.focus() } },
-        ))
-        Spacer(Modifier.height(18.dp))
-        HudLabel("Moods", Modifier.padding(start = 20.dp, bottom = 8.dp), color = cs.onSurfaceVariant)
-        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(MOODS) { m ->
-                Box(
-                    Modifier.clip(RoundedCornerShape(50)).background(Brush.horizontalGradient(listOf(cs.primary.copy(alpha = .25f), style.glow.copy(alpha = .2f))))
-                        .border(1.dp, cs.outlineVariant, RoundedCornerShape(50)).clickable { nav.mood(m) }.padding(horizontal = 16.dp, vertical = 10.dp)
-                ) { Text(m, style = MaterialTheme.typography.labelLarge) }
+
+        // Charts, as real covers.
+        val (top, fresh) = rememberChartCovers(lang)
+        val label = lang.replaceFirstChar { it.uppercase() }
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            com.adabala.naada.ui.components.CollageTile("Naada Top 50", "$label · this week", top, Color(0xFF7C3AED), Modifier.weight(1f)) { nav.hits(lang) }
+            com.adabala.naada.ui.components.CollageTile("Fresh releases", "New film songs", fresh, Color(0xFF0EA5E9), Modifier.weight(1f)) { nav.fresh(lang) }
+        }
+
+        // Moods: each its own colour.
+        com.adabala.naada.ui.components.SectionHeader("Moods & moments")
+        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            MOODS.chunked(2).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    row.forEach { (name, prompt, colours) ->
+                        Box(
+                            Modifier.weight(1f).height(72.dp).clip(RoundedCornerShape(16.dp))
+                                .background(Brush.linearGradient(colours)).clickable { nav.mood(prompt) }.padding(14.dp)
+                        ) {
+                            Text(name, color = Color.White, style = MaterialTheme.typography.titleSmall,
+                                modifier = Modifier.align(Alignment.BottomStart), maxLines = 2)
+                        }
+                    }
+                }
             }
+        }
+
+        // New albums, with covers.
+        val albums = rememberLoader("exp-albums-$lang") { graph.api.newReleases(lang).albums }
+        (albums.state as? Load.Ready)?.value?.takeIf { it.isNotEmpty() }?.let { list ->
+            com.adabala.naada.ui.components.SectionHeader("New albums", action = "See all", onAction = { nav.newReleases(lang) })
+            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(list.take(12), key = { it.id }) { a ->
+                    com.adabala.naada.ui.components.CoverCard(a.title, a.artist, a.image, { nav.album(a.id) }, width = 132.dp)
+                }
+            }
+        }
+
+        // Curated playlists, with covers.
+        val lists = rememberLoader("exp-pl-$lang") { graph.api.featured(lang).playlists }
+        (lists.state as? Load.Ready)?.value?.takeIf { it.isNotEmpty() }?.let { list ->
+            com.adabala.naada.ui.components.SectionHeader("Curated playlists", action = "See all", onAction = { nav.featured(lang) })
+            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(list.take(12), key = { it.id }) { p ->
+                    com.adabala.naada.ui.components.CoverCard(p.title, p.count, p.image, { nav.playlist(p.id) }, width = 132.dp)
+                }
+            }
+        }
+
+        com.adabala.naada.ui.components.SectionHeader("More to explore")
+        Column(Modifier.padding(horizontal = 8.dp)) {
+            YouRow(Icons.Rounded.Podcasts, "Podcasts", "Shows in your language") { nav.podcasts() }
+            YouRow(Icons.AutoMirrored.Rounded.TrendingUp, "JioSaavn charts", "Top songs on JioSaavn") { nav.charts(lang) }
         }
     }
 }
@@ -183,65 +234,103 @@ fun ExploreScreen() {
 fun YouScreen() {
     val graph = LocalGraph.current
     val nav = LocalNav.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     val profiles by graph.profiles.state.collectAsState()
     val sync by graph.library.syncState.collectAsState()
-    val settings by graph.settings.state.collectAsState()
     val focusState by graph.focus.state.collectAsState()
     val style = LocalNaadaStyle.current
     val cs = MaterialTheme.colorScheme
     val me = profiles.current
     val focusMin = remember(focusState.phase) { graph.focus.minutesThisMonth() }
+    var editName by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-        HubHeader("You", me?.name ?: "Your space")
-        Row(Modifier.padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("You", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+            IconButton(onClick = { nav.settings() }) { Icon(Icons.Rounded.Settings, "Settings") }
+        }
+        // Who you are — tap your name to change what Naada calls you.
+        Row(
+            Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                .background(cs.surfaceContainer).padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             if (me != null) Avatar(me.name, me.color, 56.dp) else Icon(Icons.Rounded.AccountCircle, null, Modifier.size(56.dp))
             Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(when { me == null -> "Using the owner's library"; me.isAdmin -> "Owner"; else -> "Profile" },
-                    style = MaterialTheme.typography.titleSmall)
-                Text(syncLabel(sync), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+            Column(Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).clickable(enabled = me != null) { editName = true }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(Nicknames.get(context, me) ?: "Owner's library", style = MaterialTheme.typography.titleLarge,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (me != null) Icon(Icons.Rounded.Edit, "Change name", tint = cs.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 6.dp).size(16.dp))
+                }
+                Text(listOfNotNull(if (me?.isAdmin == true) "Owner" else if (me != null) "Profile" else null, syncLabel(sync)).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                 if (focusMin > 0) Text("$focusMin min of focus this month", style = MaterialTheme.typography.bodySmall, color = style.glow)
             }
             OutlinedButton(onClick = { nav.profiles() }) { Text(if (profiles.profiles.size > 1) "Switch" else "Profiles") }
         }
-        HudLabel("Music language", Modifier.padding(start = 20.dp, top = 14.dp), color = cs.onSurfaceVariant)
+        if (editName && me != null) {
+            var text by remember { mutableStateOf(Nicknames.get(context, me).orEmpty()) }
+            AlertDialog(
+                onDismissRequest = { editName = false },
+                title = { Text("What should Naada call you?") },
+                text = {
+                    Column {
+                        OutlinedTextField(text, { text = it.take(24) }, singleLine = true, label = { Text("Name") })
+                        Text("Only changes greetings on this phone. You still sign in as ${me.name}.",
+                            style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+                    }
+                },
+                confirmButton = { TextButton(onClick = { Nicknames.set(context, me.userId, text); editName = false }) { Text("Save") } },
+                dismissButton = { TextButton(onClick = { editName = false }) { Text("Cancel") } },
+            )
+        }
+
+        Text("Music language", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 20.dp, top = 14.dp))
         val lang = graph.currentLang()
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(LANGS) { (code, label) -> FilterChip(selected = lang == code, onClick = { graph.setLang(code) }, label = { Text(label) }) }
         }
-        Spacer(Modifier.height(8.dp))
-        TileGrid(listOf(
-            { m -> HubTile(Icons.Rounded.Insights, "Your month", "Minutes, top songs, streaks", cs.primary, m) { nav.wrapped() } },
-            { m -> HubTile(Icons.Rounded.CenterFocusStrong, "Focus", if (focusState.phase == FocusController.Phase.Off) "Start a session" else "Session running", style.glow, m) { nav.focus() } },
-            { m -> HubTile(Icons.Rounded.Groups, "Listen together", "Play in sync with family", cs.primary, m) { nav.listen() } },
-            { m -> HubTile(Icons.Rounded.Alarm, "Wake-up routine", "Music instead of a beep", style.glow, m) { nav.routine() } },
-            { m -> HubTile(Icons.Rounded.Lightbulb, "Trivia", "Stories behind the songs", cs.primary, m) { nav.trivia() } },
-            { m -> HubTile(Icons.Rounded.History, "History", "Everything you've played", style.glow, m) { nav.history() } },
-            { m -> HubTile(Icons.Rounded.Favorite, "Liked songs", "Your favourites", cs.primary, m) { nav.liked() } },
-            { m -> HubTile(Icons.Rounded.Download, "Downloads", "Play without data", style.glow, m) { nav.downloads() } },
-        ))
+
         val libFollow by graph.library.library.collectAsState()
         if (libFollow.follows.isNotEmpty()) {
-            HudLabel("Artists you follow", Modifier.padding(start = 20.dp, top = 14.dp), color = cs.onSurfaceVariant)
+            Text("Artists you follow", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 20.dp, top = 10.dp))
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 items(libFollow.follows, key = { it.id }) { a ->
                     Column(Modifier.width(76.dp).clip(RoundedCornerShape(12.dp)).clickable { nav.artist(a.id) },
                         horizontalAlignment = Alignment.CenterHorizontally) {
-                        com.adabala.naada.ui.components.Artwork(a.image, Modifier.size(64.dp).clip(androidx.compose.foundation.shape.CircleShape))
-                        Text(a.name, style = MaterialTheme.typography.labelSmall, maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        com.adabala.naada.ui.components.Artwork(a.image, Modifier.size(64.dp).clip(CircleShape))
+                        Text(a.name, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
         }
-        Spacer(Modifier.height(14.dp))
-        Column(Modifier.padding(horizontal = 8.dp)) {
-            YouRow(Icons.Rounded.Palette, "Appearance", com.adabala.naada.ui.theme.ThemeChoice.of(settings.theme).label) { nav.settings() }
+
+        YouGroup("Your music") {
+            YouRow(Icons.Rounded.Insights, "Your month", "Minutes, top songs, streaks") { nav.wrapped() }
+            YouRow(Icons.Rounded.Favorite, "Liked songs", "Your favourites") { nav.liked() }
+            YouRow(Icons.Rounded.Download, "Downloads", "Play without data") { nav.downloads() }
+            YouRow(Icons.Rounded.History, "History", "Everything you've played") { nav.history() }
+        }
+        YouGroup("Features") {
+            YouRow(Icons.Rounded.Groups, "Listen together", "Play in sync with family") { nav.listen() }
+            YouRow(Icons.Rounded.Alarm, "Wake-up routine", "Music instead of a beep") { nav.routine() }
+            YouRow(Icons.Rounded.Lightbulb, "Trivia", "Stories behind the songs") { nav.trivia() }
+        }
+        YouGroup("People") {
             YouRow(Icons.Rounded.PersonAdd, "Add a profile", "For family and friends") { nav.addProfile() }
             if (me?.isAdmin == true) YouRow(Icons.Rounded.SwitchAccount, "Family & friends", "Invites and profiles on your server") { nav.admin() }
-            YouRow(Icons.Rounded.Settings, "Settings", "Server, playback, about") { nav.settings() }
         }
     }
+}
+
+/** A titled card holding a few rows. */
+@Composable
+private fun YouGroup(title: String, rows: @Composable () -> Unit) {
+    Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 20.dp, top = 18.dp, bottom = 6.dp))
+    Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp))
+        .background(MaterialTheme.colorScheme.surfaceContainer).padding(vertical = 4.dp)) { rows() }
 }
 
 @Composable
@@ -250,12 +339,15 @@ private fun YouRow(icon: ImageVector, title: String, body: String, onClick: () -
         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.width(16.dp))
+        Box(Modifier.size(36.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = .14f)), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+        }
+        Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .6f))
     }
 }
 

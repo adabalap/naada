@@ -79,8 +79,9 @@ import kotlin.random.Random
 @Composable
 fun HudLabel(text: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.secondary) {
     Text(
-        text.uppercase(), modifier = modifier, color = color,
-        fontFamily = FontFamily.Monospace, fontSize = 11.sp, letterSpacing = 2.5.sp, fontWeight = FontWeight.Medium,
+        // Was tiny spaced-out monospace capitals; now a plain, readable small heading.
+        text, modifier = modifier, color = color,
+        fontFamily = com.adabala.naada.ui.theme.Sora, fontSize = 13.sp, letterSpacing = 0.1.sp, fontWeight = FontWeight.SemiBold,
         maxLines = 1,
     )
 }

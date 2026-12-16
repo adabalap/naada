@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -44,6 +45,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -144,13 +146,8 @@ fun SectionHeader(title: String, modifier: Modifier = Modifier, action: String? 
         modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 22.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (com.adabala.naada.ui.theme.LocalNaadaStyle.current.orbit) {
-            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(6.dp).clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.secondary))
-                Spacer(Modifier.width(8.dp))
-                HudLabel(title, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        } else Text(title, style = SectionTitle, modifier = Modifier.weight(1f))
+        Text(title, style = SectionTitle, modifier = Modifier.weight(1f), maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         if (action != null && onAction != null) TextButton(onClick = onAction) { Text(action) }
     }
 }
@@ -231,6 +228,31 @@ fun SongRow(
             else -> IconButton(onClick = onMore) {
                 Icon(Icons.Rounded.MoreVert, "More", tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+        }
+    }
+}
+
+/**
+ * A tile made of real covers (a 2×2 mosaic) under a soft dark fade, with the
+ * title on top — looks like music rather than a coloured ad. [tint] colours
+ * the fade slightly and fills in while covers load.
+ */
+@Composable
+fun CollageTile(title: String, body: String, images: List<String>, tint: Color, modifier: Modifier = Modifier,
+                height: Dp = 128.dp, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(18.dp)
+    Box(modifier.height(height).clip(shape).background(Brush.linearGradient(listOf(tint.copy(alpha = .55f), tint.copy(alpha = .18f))))
+        .clickable(onClick = onClick)) {
+        if (images.size >= 4) Row(Modifier.fillMaxSize()) {
+            for (c in 0..1) Column(Modifier.weight(1f).fillMaxHeight()) {
+                for (r in 0..1) Artwork(images[c * 2 + r], Modifier.weight(1f).fillMaxWidth(), shape = RoundedCornerShape(0.dp))
+            }
+        } else if (images.isNotEmpty()) Artwork(images[0], Modifier.fillMaxSize(), shape = RoundedCornerShape(0.dp))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = .10f), Color.Black.copy(alpha = .80f)))))
+        Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(tint.copy(alpha = .40f), Color.Transparent))))
+        Column(Modifier.align(Alignment.BottomStart).padding(14.dp)) {
+            Text(title, color = Color.White, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(body, color = Color.White.copy(alpha = .8f), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

@@ -96,7 +96,7 @@ private fun greeting(): String = when (Calendar.getInstance().get(Calendar.HOUR_
     in 4..11 -> "Good morning"
     in 12..16 -> "Good afternoon"
     in 17..21 -> "Good evening"
-    else -> "Late-night listening"
+    else -> "Still up"
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -130,12 +130,11 @@ fun HomeScreen() {
             item {
                 Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        if (com.adabala.naada.ui.theme.LocalNaadaStyle.current.orbit)
-                            com.adabala.naada.ui.components.HudLabel("నాద · ${greeting()} · " +
-                                java.time.LocalTime.now().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")))
-                        else Text("నాద · ${greeting()}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        Text("నాద", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        val nick = Nicknames.get(androidx.compose.ui.platform.LocalContext.current, profiles.current)
+                        val g = greeting()
                         Text(
-                            profiles.current?.let { "Hi, ${it.name.substringBefore(' ')}" } ?: "What's playing today?",
+                            if (nick == null) "$g!" else if (g == "Still up") "Still up, $nick?" else "$g, $nick",
                             style = MaterialTheme.typography.headlineMedium, maxLines = 1,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         )
@@ -352,12 +351,22 @@ private fun VibeSheet(onDismiss: () -> Unit, onSubmit: (String) -> Unit) {
 private fun HitsTiles(lang: String) {
     val nav = LocalNav.current
     val label = lang.replaceFirstChar { it.uppercase() }
+    val (top, fresh) = rememberChartCovers(lang)
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        HomeTile("Naada Top 50", "$label · YouTube, Apple & JioSaavn combined",
-            listOf(Color(0xFF7C3AED), Color(0xFFE11D75)), Modifier.weight(1f)) { nav.hits(lang) }
-        HomeTile("Fresh releases", "New & pre-release film songs",
-            listOf(Color(0xFF0EA5E9), Color(0xFF10B981)), Modifier.weight(1f)) { nav.fresh(lang) }
+        com.adabala.naada.ui.components.CollageTile("Naada Top 50", "$label · this week", top,
+            Color(0xFF7C3AED), Modifier.weight(1f)) { nav.hits(lang) }
+        com.adabala.naada.ui.components.CollageTile("Fresh releases", "New film songs", fresh,
+            Color(0xFF0EA5E9), Modifier.weight(1f)) { nav.fresh(lang) }
     }
+}
+
+/** Four covers each from Naada Top 50 and Fresh releases, for the chart tiles. */
+@Composable
+internal fun rememberChartCovers(lang: String): Pair<List<String>, List<String>> {
+    val graph = LocalGraph.current
+    val top = rememberLoader("cov-top-$lang") { graph.api.hits(lang).items.take(4).map { it.song.image } }
+    val fresh = rememberLoader("cov-fresh-$lang") { graph.api.fresh(lang).singles.take(4).map { it.image } }
+    return ((top.state as? Load.Ready)?.value.orEmpty()) to ((fresh.state as? Load.Ready)?.value.orEmpty())
 }
 
 @Composable
@@ -410,7 +419,7 @@ private fun MomentCard(mixes: List<com.adabala.naada.data.Mix>) {
             M(Icons.Rounded.AutoAwesome, "Your evening mix", mix.title + " — made from what you play.", "Play", { graph.player.play(mix.songs, 0) })
         } ?: M(Icons.Rounded.AutoAwesome, "Evening wind-down", "Soft melodies for the end of the day.", "Play", { nav.mood("soft evening melodies") })
         else -> M(Icons.Rounded.Bedtime, "Winding down?", "Calm songs, and the music stops by itself.", "Calm songs", { nav.mood("calm sleepy songs") },
-            "Sleep in 30 min", { graph.player.setSleepTimer(30); com.adabala.naada.ui.toast(context, "Music will stop in 30 minutes") })
+            "Stop in 30 min", { graph.player.setSleepTimer(30); com.adabala.naada.ui.toast(context, "Music will stop in 30 minutes") })
     }
     val cs = MaterialTheme.colorScheme
     Row(
@@ -424,9 +433,12 @@ private fun MomentCard(mixes: List<com.adabala.naada.data.Mix>) {
         Column(Modifier.weight(1f)) {
             Text(m.title, style = MaterialTheme.typography.titleMedium)
             Text(m.body, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-            Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                androidx.compose.material3.FilledTonalButton(onClick = m.go) { Text(m.action) }
-                if (m.extra != null && m.extraGo != null) androidx.compose.material3.OutlinedButton(onClick = m.extraGo) { Text(m.extra) }
+            Row(Modifier.padding(top = 8.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.Button(onClick = m.go, modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 10.dp)) { Text(m.action, maxLines = 1) }
+                if (m.extra != null && m.extraGo != null) androidx.compose.material3.OutlinedButton(onClick = m.extraGo, modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 10.dp)) { Text(m.extra, maxLines = 1) }
+                else Spacer(Modifier.weight(1f))
             }
         }
         IconButton(onClick = { prefs.edit().putBoolean(key, true).apply(); hidden = true }) {

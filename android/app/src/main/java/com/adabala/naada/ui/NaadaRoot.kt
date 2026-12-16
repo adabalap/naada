@@ -41,6 +41,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -245,6 +247,12 @@ fun NaadaRoot(
                                 ListenScreen(it.arguments?.getString("code").orEmpty())
                             }
                         }
+                        // Soft fade where lists meet the bottom bar, instead of a hard cut-off edge.
+                        if (style.orbit) Box(
+                            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(36.dp).background(
+                                androidx.compose.ui.graphics.Brush.verticalGradient(listOf(
+                                    androidx.compose.ui.graphics.Color.Transparent, MaterialTheme.colorScheme.background.copy(alpha = .92f))))
+                        )
                     }
 
                     ListenBar(onOpen = { showPlayer = false; nav.listen() })

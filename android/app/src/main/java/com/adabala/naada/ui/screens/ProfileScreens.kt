@@ -73,10 +73,40 @@ import kotlinx.coroutines.launch
 
 fun parseColor(hex: String): Color = runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(Color(0xFFE11D75))
 
+private val AVATAR_COLOURS = listOf(
+    listOf(Color(0xFF8B5CF6), Color(0xFFEC4899)), listOf(Color(0xFF0EA5E9), Color(0xFF14B8A6)),
+    listOf(Color(0xFFF59E0B), Color(0xFFEF4444)), listOf(Color(0xFF10B981), Color(0xFF84CC16)),
+    listOf(Color(0xFF6366F1), Color(0xFF06B6D4)), listOf(Color(0xFFF43F5E), Color(0xFFF97316)),
+    listOf(Color(0xFFA855F7), Color(0xFF6366F1)), listOf(Color(0xFF14B8A6), Color(0xFF3B82F6)),
+)
+
+/** What Naada calls each person — a nickname kept on this phone (the sign-in name stays unchanged). */
+object Nicknames {
+    private val map = androidx.compose.runtime.mutableStateMapOf<String, String>()
+    private var loaded = false
+    private fun load(ctx: android.content.Context) {
+        if (loaded) return
+        loaded = true
+        ctx.getSharedPreferences("nicknames", 0).all.forEach { (k, v) -> (v as? String)?.let { map[k] = it } }
+    }
+    fun get(ctx: android.content.Context, p: com.adabala.naada.data.Profile?): String? {
+        p ?: return null
+        load(ctx)
+        return map[p.userId]?.takeIf { it.isNotBlank() } ?: p.name.substringBefore(' ').replaceFirstChar { it.uppercase() }
+    }
+    fun set(ctx: android.content.Context, userId: String, nick: String) {
+        load(ctx)
+        map[userId] = nick.trim()
+        ctx.getSharedPreferences("nicknames", 0).edit().putString(userId, nick.trim()).apply()
+    }
+}
+
 @Composable
 fun Avatar(name: String, color: String, size: Dp = 40.dp, modifier: Modifier = Modifier) {
+    // Each person gets their own colour pair, picked from their name, so faces are easy to tell apart.
+    val pair = AVATAR_COLOURS[Math.floorMod(name.trim().lowercase().hashCode(), AVATAR_COLOURS.size)]
     Box(
-        modifier.size(size).clip(CircleShape).background(parseColor(color)),
+        modifier.size(size).clip(CircleShape).background(androidx.compose.ui.graphics.Brush.linearGradient(pair)),
         contentAlignment = Alignment.Center
     ) {
         Text(
@@ -268,6 +298,7 @@ fun PinField(value: String, onChange: (String) -> Unit, label: String) {
     OutlinedTextField(
         value, { v -> onChange(v.filter { it.isDigit() }.take(8)) },
         label = { Text(label) }, singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
         visualTransformation = PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
     )

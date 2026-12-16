@@ -215,11 +215,21 @@ private fun PersonRow(u: UserInfo, aiLimit: Int, onCode: () -> Unit, onRemove: (
         Avatar(u.name, u.color, 44.dp)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(u.name + if (u.isAdmin) "  · owner" else "", style = MaterialTheme.typography.titleSmall)
-            val seen = if (u.lastSeen > 0) DateUtils.getRelativeTimeSpanString((u.lastSeen * 1000).toLong()).toString() else "never"
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(u.name, style = MaterialTheme.typography.titleSmall)
+                if (u.isAdmin) Text("Owner", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(start = 8.dp).clip(RoundedCornerShape(50))
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = .15f)).padding(horizontal = 8.dp, vertical = 2.dp))
+            }
+            val ago = System.currentTimeMillis() - (u.lastSeen * 1000).toLong()
+            val seen = when {
+                u.lastSeen <= 0 -> "Never signed in"
+                ago < 5 * 60_000 -> "Active now"
+                else -> "Seen " + DateUtils.getRelativeTimeSpanString((u.lastSeen * 1000).toLong()).toString().replaceFirstChar { it.lowercase() }
+            }
             Text(
-                "${u.likes} liked · ${u.playlists} playlists · ${u.devices} device${if (u.devices == 1) "" else "s"} · seen $seen" +
-                    if (!u.isAdmin) " · AI ${u.aiToday}/$aiLimit today" else "",
+                "$seen · ${u.likes} liked · ${u.playlists} playlists · ${u.devices} device${if (u.devices == 1) "" else "s"}" +
+                    if (!u.isAdmin) " · ${u.aiToday} of $aiLimit smart requests today" else "",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }

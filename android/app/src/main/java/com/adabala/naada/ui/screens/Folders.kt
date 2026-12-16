@@ -149,7 +149,7 @@ fun LibraryEntry(item: LibItem, grid: Boolean, modifier: Modifier = Modifier) {
 
     val cover: @Composable (androidx.compose.ui.unit.Dp) -> Unit = { size ->
         Box {
-            PlaylistMosaic(images, size = size, mixed = item is LibItem.F)
+            PlaylistMosaic(images, size = size, mixed = item is LibItem.F, title = title)
             if (item is LibItem.F) Box(
                 Modifier.align(Alignment.BottomStart).padding(6.dp).size(if (size > 80.dp) 32.dp else 20.dp)
                     .clip(CircleShape).background(MaterialTheme.colorScheme.primary),
