@@ -190,19 +190,19 @@ fun RoutineScreen() {
         RoutineSection("Then") {
             ToggleRow("Today's news briefing", "Your chosen bulletins (set them up in Daily briefing)", r.briefing) { on -> save { it.copy(briefing = on) } }
             ToggleRow("Your music", "Songs from your recent listening", r.music) { on -> save { it.copy(music = on) } }
-            ToggleRow("Fade in", "Start quiet and rise over 45 seconds", r.fadeIn) { on -> save { it.copy(fadeIn = on) } }
+            ToggleRow("Fade in", "Start at a quarter volume and rise over 30 seconds", r.fadeIn) { on -> save { it.copy(fadeIn = on) } }
         }
 
         Row(Modifier.padding(20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Button(onClick = {
-                val app = context.applicationContext as com.adabala.naada.NaadaApp
-                graph.scope.launch { RoutineRunner.start(app) }
-                toast(context, "Playing your routine now")
-            }) { Text("Test now") }
+                // A real test: the alarm fires in 1 minute, exactly as it will tomorrow.
+                com.adabala.naada.playback.AlarmScheduler.snooze(context, 1)
+                toast(context, "Ringing in 1 minute — lock your phone and wait")
+            }) { Text("Test in 1 minute") }
             OutlinedButton(onClick = { nav.briefing() }) { Text("Choose news sources") }
         }
         Text(
-            "Keep your phone's media volume up — the routine plays through it. Some phones (Xiaomi, Oppo, Vivo) need Naada allowed to \"auto-start\" for alarms to fire reliably.",
+            "The routine plays on your phone's alarm volume, like a normal alarm. If no sound comes out, the wake-up screen says why and rings your phone's own alarm tone instead. Some phones (Xiaomi, Oppo, Vivo) need Naada allowed to \"auto-start\" for alarms to fire reliably.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 20.dp)
         )

@@ -61,7 +61,7 @@ class PlaybackService : MediaLibraryService() {
             if (!::player.isInitialized) return
             val s = app.graph.settings.state.value
             val song = player.currentMediaItem?.toSong()
-            val target = if (!s.fadeSongs || song == null || song.isPodcast || song.kind == "briefing" ||
+            val target = if (app.graph.player.alarmAudio.value || !s.fadeSongs || song == null || song.isPodcast || song.kind == "briefing" ||
                 player.repeatMode == Player.REPEAT_MODE_ONE) 1f else {
                 val dur = player.duration
                 val pos = player.currentPosition
@@ -151,6 +151,7 @@ class PlaybackService : MediaLibraryService() {
         // Wake-up routine: switch to the alarm volume while it's ringing.
         scope.launch {
             graph.player.alarmAudio.collect { alarm ->
+                if (alarm) { evenVolume.fadeTarget = 1f; player.volume = player.volume.coerceAtLeast(0.25f) }
                 player.setAudioAttributes(
                     AudioAttributes.Builder()
                         .setUsage(if (alarm) C.USAGE_ALARM else C.USAGE_MEDIA)

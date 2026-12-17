@@ -32,6 +32,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -64,6 +66,15 @@ class AlarmActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         // The volume keys on this screen change the alarm volume — the one the music now uses.
         volumeControlStream = android.media.AudioManager.STREAM_ALARM
+        // An alarm you can't hear is no alarm: lift the alarm volume to at least 70% while
+        // it rings, and put it back afterwards.
+        runCatching {
+            val am = getSystemService(android.media.AudioManager::class.java)
+            val max = am.getStreamMaxVolume(android.media.AudioManager.STREAM_ALARM)
+            val cur = am.getStreamVolume(android.media.AudioManager.STREAM_ALARM)
+            val want = (max * 0.7f).toInt().coerceAtLeast(1)
+            if (cur < want) { savedAlarmVolume = cur; am.setStreamVolume(android.media.AudioManager.STREAM_ALARM, want, 0) }
+        }
         val graph = (application as NaadaApp).graph
         graph.player.connect()
         setContent {
@@ -113,7 +124,15 @@ class AlarmActivity : ComponentActivity() {
     }
     private fun stopTone() { runCatching { tone?.stop() }; tone = null }
 
-    override fun onDestroy() { stopTone(); super.onDestroy() }
+    private var savedAlarmVolume = -1
+    override fun onDestroy() {
+        stopTone()
+        if (savedAlarmVolume >= 0) runCatching {
+            getSystemService(android.media.AudioManager::class.java)
+                .setStreamVolume(android.media.AudioManager.STREAM_ALARM, savedAlarmVolume, 0)
+        }
+        super.onDestroy()
+    }
 
     private fun dismissNotification() {
         runCatching { getSystemService(NotificationManager::class.java).cancel(AlarmScheduler.NOTIF_ID) }
@@ -130,11 +149,40 @@ private fun AlarmContent(
     onMusicPlaying: () -> Unit,
 ) {
     val ui by graph.player.ui.collectAsState()
-    // Watch the music: if nothing is actually playing 40 seconds in, ring the backup tone.
+    // Watch what actually comes out. Ring the backup tone if music hasn't started in
+    // 40 s, or if it "plays" but no sound has left the app for 15 s.
+    val context = androidx.compose.ui.platform.LocalContext.current
     var waited by remember { mutableStateOf(0) }
+    var level by remember { mutableStateOf(0f) }
+    var silentFor by remember { mutableStateOf(0L) }
+    var route by remember { mutableStateOf("") }
+    var alarmVol by remember { mutableStateOf(-1) }
+    LaunchedEffect(Unit) {
+        val am = context.getSystemService(android.media.AudioManager::class.java)
+        while (true) {
+            level = com.adabala.naada.playback.EvenVolumeProcessor.level
+            val last = com.adabala.naada.playback.EvenVolumeProcessor.lastSoundAtMs
+            silentFor = if (last == 0L) Long.MAX_VALUE else System.currentTimeMillis() - last
+            alarmVol = runCatching {
+                100 * am.getStreamVolume(android.media.AudioManager.STREAM_ALARM) / am.getStreamMaxVolume(android.media.AudioManager.STREAM_ALARM)
+            }.getOrDefault(-1)
+            route = runCatching {
+                am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).firstOrNull {
+                    it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || it.type == android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
+                        it.type == android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET || (Build.VERSION.SDK_INT >= 31 && it.type == android.media.AudioDeviceInfo.TYPE_BLE_HEADSET)
+                }?.productName?.toString().orEmpty()
+            }.getOrDefault("")
+            delay(250)
+        }
+    }
     LaunchedEffect(Unit) { while (true) { delay(1000); waited++ } }
-    LaunchedEffect(ui.isPlaying, waited >= 40) {
-        if (ui.isPlaying) onMusicPlaying() else if (waited >= 40) onBackupTone()
+    val hearing = ui.isPlaying && silentFor < 3_000
+    LaunchedEffect(hearing, waited >= 40, ui.isPlaying && silentFor > 15_000 && waited >= 15) {
+        when {
+            hearing -> onMusicPlaying()
+            waited >= 40 -> onBackupTone()
+            ui.isPlaying && silentFor > 15_000 && waited >= 15 -> onBackupTone()
+        }
     }
     var now by remember { mutableStateOf(LocalTime.now()) }
     LaunchedEffect(Unit) { while (true) { now = LocalTime.now(); delay(1000) } }
@@ -170,8 +218,24 @@ private fun AlarmContent(
                     overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(10.dp))
                 // Say honestly whether music is coming out, and offer a way to start it.
-                if (ui.isPlaying) Text("♪ Playing on alarm volume", color = Color.White.copy(alpha = 0.7f),
-                    style = MaterialTheme.typography.bodySmall)
+                if (ui.isPlaying) {
+                    // A live level meter: moving bars = sound is really coming out.
+                    Row(Modifier.height(22.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        val l = (level * 6f).coerceIn(0f, 1f)
+                        listOf(.6f, 1f, .8f, .5f, .9f).forEachIndexed { i, k ->
+                            Box(Modifier.width(4.dp).fillMaxHeight((0.12f + l * k * (0.7f + 0.3f * ((waited + i) % 3) / 2f)).coerceIn(.12f, 1f))
+                                .background(Color.White.copy(alpha = .85f), RoundedCornerShape(2.dp)))
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        when {
+                            hearing -> "♪ Playing · alarm volume ${alarmVol.coerceAtLeast(0)}%"
+                            silentFor > 15_000 && waited >= 15 -> "No sound from the song — ringing your alarm tone instead"
+                            else -> "Starting the sound…"
+                        } + if (route.isNotEmpty()) "\nAlso connected: $route" else "",
+                        color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+                }
                 else Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(if (ui.buffering) "Loading the song…" else "Not playing yet", color = Color.White.copy(alpha = 0.8f),
                         style = MaterialTheme.typography.bodySmall)

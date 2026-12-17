@@ -84,6 +84,9 @@ class EvenVolumeProcessor : BaseAudioProcessor() {
         }
         gain = g1
         fade = f1
+        // Report what actually leaves the app, so the wake-up screen can tell real sound from silence.
+        level = rms * g1 * f1
+        if (level > 0.002f) lastSoundAtMs = System.currentTimeMillis()
         inputBuffer.position(inputBuffer.limit())
         out.flip()
     }
@@ -95,6 +98,10 @@ class EvenVolumeProcessor : BaseAudioProcessor() {
     }
 
     companion object {
+        /** Loudness of the audio just sent to the speaker (0..1). */
+        @Volatile @JvmStatic var level: Float = 0f
+        /** When audible audio last left the app. */
+        @Volatile @JvmStatic var lastSoundAtMs: Long = 0L
         private const val TARGET_RMS = 0.11f          // about -19 dBFS: comfortable, leaves headroom
         private const val GATE = 0.01f                // below this is treated as silence
         private const val MIN_GAIN = 0.5f             // at most −6 dB
