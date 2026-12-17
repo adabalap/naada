@@ -43,11 +43,9 @@ fun FamilyScreen() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val settings by graph.settings.state.collectAsState()
-    var tick by remember { mutableIntStateOf(0) }
-    val l = rememberLoader("family-$tick") { graph.api.family() }
-    // Refresh every 30 s while open, to see what changes.
-    LaunchedEffect(Unit) { while (true) { delay(30_000); tick++ } }
-    var menuFor by remember { mutableStateOf<Song?>(null) }
+    val l = rememberLoader("family") { graph.api.family() }
+    // Refresh every 30 s while open, to see what changes (keeps showing the list meanwhile).
+    LaunchedEffect(Unit) { while (true) { delay(30_000); l.reload() } }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         BackTitle("Family", "What everyone's playing")
@@ -126,7 +124,7 @@ fun FamilyScreen() {
                         }
                         IconButton(onClick = {
                             scope.launch {
-                                runCatching { graph.api.familyRemove(song.id) }.onSuccess { tick++ }
+                                runCatching { graph.api.familyRemove(song.id) }.onSuccess { l.reload() }
                                     .onFailure { toast(context, "Couldn't remove") }
                             }
                         }) { Icon(Icons.Rounded.RemoveCircleOutline, "Remove from family playlist") }
