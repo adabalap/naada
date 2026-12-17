@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -97,8 +98,12 @@ class PlayerController(
                         it.copy(positionMs = c.currentPosition, bufferedMs = c.bufferedPosition,
                             durationMs = c.duration.coerceAtLeast(0))
                     }
+                    delay(500)
+                } else {
+                    // Nothing playing: sleep until something does, instead of waking the
+                    // phone twice a second for nothing.
+                    _ui.first { it.isPlaying }
                 }
-                delay(500)
             }
         }
     }

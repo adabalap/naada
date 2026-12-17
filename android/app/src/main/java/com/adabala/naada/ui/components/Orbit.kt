@@ -107,7 +107,13 @@ fun Starfield(modifier: Modifier = Modifier) {
     var t by remember { mutableLongStateOf(0L) }
     if (!style.reduceMotion) LaunchedEffect(Unit) {
         val start = System.currentTimeMillis()
-        while (true) { t = System.currentTimeMillis() - start; delay(125) }
+        // Waits for a real screen frame first, so the stars stop completely when
+        // Naada is in the background or the screen is off.
+        while (true) {
+            androidx.compose.runtime.withFrameNanos { }
+            t = System.currentTimeMillis() - start
+            delay(125)
+        }
     }
     Canvas(modifier.fillMaxSize()) {
         val w = size.width; val h = size.height

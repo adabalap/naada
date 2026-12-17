@@ -114,6 +114,7 @@ fun HitsScreen(initialLang: String) {
         while (true) {
             delay(8000)
             val st = latest.state
+            if (st is Load.Ready && !st.value.building) break      // built: stop checking
             if (st is Load.Ready && st.value.building && !latest.refreshing) latest.reload()
         }
     }
