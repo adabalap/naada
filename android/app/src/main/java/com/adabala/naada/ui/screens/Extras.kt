@@ -116,6 +116,7 @@ fun RoutineScreen() {
     val time = rememberTimePickerState(initialHour = r.hour, initialMinute = r.minute, is24Hour = false)
     fun save(f: (Routine) -> Routine) = graph.routine.save(f(graph.routine.routine.value))
     var picking by remember { mutableStateOf<String?>(null) }
+    var soundCheck by remember { mutableStateOf(false) }
     if (picking == "song") SongPickerSheet(onDismiss = { picking = null }) { song ->
         save { it.copy(start = "song", startSong = song.forStorage()) }; picking = null
     }
@@ -199,8 +200,10 @@ fun RoutineScreen() {
                 com.adabala.naada.playback.AlarmScheduler.snooze(context, 1)
                 toast(context, "Ringing in 1 minute — lock your phone and wait")
             }) { Text("Test in 1 minute") }
-            OutlinedButton(onClick = { nav.briefing() }) { Text("Choose news sources") }
+            OutlinedButton(onClick = { soundCheck = true }) { Text("Sound check") }
         }
+        if (soundCheck) SoundCheckDialog(onDismiss = { soundCheck = false })
+        OutlinedButton(onClick = { nav.briefing() }, modifier = Modifier.padding(start = 20.dp)) { Text("Choose news sources") }
         Text(
             "The routine plays on your phone's alarm volume, like a normal alarm. If no sound comes out, the wake-up screen says why and rings your phone's own alarm tone instead. Some phones (Xiaomi, Oppo, Vivo) need Naada allowed to \"auto-start\" for alarms to fire reliably.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
