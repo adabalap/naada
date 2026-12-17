@@ -133,6 +133,9 @@ class AlarmReceiver : BroadcastReceiver() {
             .setFullScreenIntent(full, true)
             .setContentIntent(full)
             .setAutoCancel(true)
+            // Stop / snooze straight from the notification when the phone was already unlocked.
+            .addAction(0, "Stop", AlarmActionReceiver.intent(context, AlarmActionReceiver.STOP))
+            .addAction(0, "Snooze 10 min", AlarmActionReceiver.intent(context, AlarmActionReceiver.SNOOZE))
             .build()
         runCatching { context.getSystemService(NotificationManager::class.java).notify(AlarmScheduler.NOTIF_ID, n) }
         app.graph.scope.launch {
@@ -144,6 +147,24 @@ class AlarmReceiver : BroadcastReceiver() {
                 pending.finish()
             }
         }
+    }
+}
+
+/** Stop and Snooze buttons on the wake-up notification. */
+class AlarmActionReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val g = (context.applicationContext as NaadaApp).graph
+        g.player.pause()
+        g.player.alarmAudio.value = false
+        if (intent.action == SNOOZE) AlarmScheduler.snooze(context, 10)
+        runCatching { context.getSystemService(NotificationManager::class.java).cancel(AlarmScheduler.NOTIF_ID) }
+    }
+    companion object {
+        const val STOP = "naada.alarm.STOP"
+        const val SNOOZE = "naada.alarm.SNOOZE"
+        fun intent(context: Context, action: String): PendingIntent = PendingIntent.getBroadcast(
+            context, action.hashCode(), Intent(context, AlarmActionReceiver::class.java).setAction(action),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 }
 

@@ -102,6 +102,7 @@
             android:theme="@style/Theme.Naada" />
 
         <receiver android:name=".playback.AlarmReceiver" android:exported="false" />
+        <receiver android:name=".playback.AlarmActionReceiver" android:exported="false" />
 
         <receiver android:name=".playback.BootReceiver" android:exported="false">
             <intent-filter>

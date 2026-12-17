@@ -152,6 +152,14 @@ class PlaybackService : MediaLibraryService() {
         scope.launch {
             graph.player.alarmAudio.collect { alarm ->
                 if (alarm) { evenVolume.fadeTarget = 1f; player.volume = player.volume.coerceAtLeast(0.25f) }
+                // An alarm rings on the phone's own speaker, even if Bluetooth buds, a watch or
+                // a car is connected — otherwise the sound can go to a device you're not wearing.
+                val speaker = if (alarm) runCatching {
+                    getSystemService(android.media.AudioManager::class.java)
+                        .getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)
+                        .firstOrNull { it.type == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+                }.getOrNull() else null
+                runCatching { player.setPreferredAudioDevice(speaker) }
                 player.setAudioAttributes(
                     AudioAttributes.Builder()
                         .setUsage(if (alarm) C.USAGE_ALARM else C.USAGE_MEDIA)
