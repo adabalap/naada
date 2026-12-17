@@ -178,11 +178,30 @@ class BootReceiver : BroadcastReceiver() {
 
 /** Builds and plays the routine: devotional/playlist → briefing → music. */
 object RoutineRunner {
-    suspend fun start(app: NaadaApp) {
+    /** What the last run did, step by step — shown on the wake-up screen if it gets stuck. */
+    val log = kotlinx.coroutines.flow.MutableStateFlow<List<String>>(emptyList())
+    private fun note(s: String) {
+        val t = java.time.LocalTime.now().withNano(0)
+        log.value = (log.value + "$t $s").takeLast(14)
+        android.util.Log.i("NaadaRoutine", s)
+    }
+    @Volatile private var running = false
+
+    suspend fun start(app: NaadaApp, from: String = "alarm") {
+        if (running) { note("already starting ($from)"); return }
+        running = true
+        try { run(app, from) } catch (e: Throwable) {
+            note("FAILED: ${e.javaClass.simpleName}: ${e.message?.take(120)}")
+        } finally { running = false }
+    }
+
+    private suspend fun run(app: NaadaApp, from: String) {
         val g = app.graph
         val r = g.routine.routine.value
+        note("start from $from · opening=${r.start}${r.startSong?.let { " (" + it.title + ")" } ?: ""}")
         g.player.connect()
-        if (!g.player.awaitReady()) return
+        if (!g.player.awaitReady(15_000)) { note("player didn't connect in 15 s"); return }
+        note("player connected")
         // 1) Get sound going within seconds: play the opening right away.
         //    (Before, the whole queue — including the news briefing — was built first,
         //    which could take long enough that nothing played at all.)
@@ -201,10 +220,15 @@ object RoutineRunner {
         val first = opening.ifEmpty { music.take(1) }
             .ifEmpty { g.library.library.value.likes.filter { it.id in offline }.shuffled().take(10) }
             .ifEmpty { g.library.library.value.likes.shuffled().take(5) }
-        if (first.isEmpty()) return
+        if (first.isEmpty()) { note("nothing to play: no opening, recent or liked songs"); return }
         g.player.alarmAudio.value = true
         if (r.fadeIn) g.player.fadeIn(30) else g.player.setVolume(1f)
         g.player.play(first, 0)
+        note("play: ${first.first().title} (+${first.size - 1})")
+        // Confirm it really took.
+        kotlinx.coroutines.delay(1500)
+        val ui = g.player.ui.value
+        note("now: song=${ui.song?.title ?: "none"} playing=${ui.isPlaying} buffering=${ui.buffering} error=${ui.error ?: "none"}")
 
         // 2) Then add the news briefing and your music behind it, without holding up the alarm.
         val news: List<Song> = if (!r.briefing) emptyList() else kotlinx.coroutines.withTimeoutOrNull(25_000) {

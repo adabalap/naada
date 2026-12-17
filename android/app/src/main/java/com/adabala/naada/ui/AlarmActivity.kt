@@ -176,6 +176,13 @@ private fun AlarmContent(
         }
     }
     LaunchedEffect(Unit) { while (true) { delay(1000); waited++ } }
+    LaunchedEffect(Unit) {
+        delay(6_000)
+        if (graph.player.ui.value.song == null) {
+            val app = context.applicationContext as com.adabala.naada.NaadaApp
+            com.adabala.naada.playback.RoutineRunner.start(app, from = "wake screen retry")
+        }
+    }
     val hearing = ui.isPlaying && silentFor < 3_000
     LaunchedEffect(hearing, waited >= 40, ui.isPlaying && silentFor > 15_000 && waited >= 15) {
         when {
@@ -246,6 +253,13 @@ private fun AlarmContent(
                 }
             } else {
                 Text("Starting your routine…", color = Color.White.copy(alpha = 0.8f))
+                // Show the steps, so a stuck start explains itself (screenshot this for Claude).
+                val steps by com.adabala.naada.playback.RoutineRunner.log.collectAsState()
+                if (waited >= 8 && steps.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(steps.joinToString("\n"), color = Color.White.copy(alpha = 0.75f),
+                        style = MaterialTheme.typography.labelSmall, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                }
                 if (waited >= 12) {
                     Spacer(Modifier.height(12.dp))
                     Text("Taking longer than it should. Your alarm tone rings at 40 seconds if nothing starts.",
