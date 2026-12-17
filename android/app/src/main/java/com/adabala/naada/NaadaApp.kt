@@ -70,6 +70,7 @@ class NaadaApp : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        CrashLog.install(this)
         graph = AppGraph(this)
         createChannels()
         // Each profile has its own library; switch when the active profile changes.

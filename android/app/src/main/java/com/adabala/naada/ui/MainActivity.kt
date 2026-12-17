@@ -1,5 +1,9 @@
 package com.adabala.naada.ui
 
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -128,6 +132,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             CompositionLocalProvider(LocalGraph provides graph) {
                 ThemedRoot(graph)
+                CrashReportDialog()
             }
         }
     }
@@ -187,4 +192,40 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_OPEN_PLAYER = "naada.open_player"
     }
+}
+
+
+/** If Naada crashed since it was last opened, show what happened, with a Copy button. */
+@androidx.compose.runtime.Composable
+private fun CrashReportDialog() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var crash by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(com.adabala.naada.CrashLog.read(context)) }
+    val c = crash ?: return
+    val text = c.second.lines().take(40).joinToString("\n")
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = { com.adabala.naada.CrashLog.clear(context); crash = null },
+        title = { androidx.compose.material3.Text("Naada closed unexpectedly") },
+        text = {
+            androidx.compose.foundation.layout.Column(
+                androidx.compose.ui.Modifier.heightIn(max = 380.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())
+            ) {
+                androidx.compose.material3.Text(
+                    java.text.DateFormat.getDateTimeInstance().format(java.util.Date(c.first)) + "\nPlease tap Copy and paste this to Claude.\n\n" + text,
+                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = {
+                context.getSystemService(android.content.ClipboardManager::class.java)
+                    .setPrimaryClip(android.content.ClipData.newPlainText("Naada crash", text))
+                toast(context, "Copied")
+            }) { androidx.compose.material3.Text("Copy") }
+        },
+        dismissButton = {
+            androidx.compose.material3.TextButton(onClick = { com.adabala.naada.CrashLog.clear(context); crash = null }) {
+                androidx.compose.material3.Text("Close")
+            }
+        },
+    )
 }

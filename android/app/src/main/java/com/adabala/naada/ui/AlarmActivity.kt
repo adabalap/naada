@@ -253,6 +253,14 @@ private fun AlarmContent(
                 }
             } else {
                 Text("Starting your routine…", color = Color.White.copy(alpha = 0.8f))
+                // If Naada crashed in the last 15 minutes, say where.
+                val crash = remember { com.adabala.naada.CrashLog.read(context)?.takeIf { System.currentTimeMillis() - it.first < 15 * 60_000 } }
+                if (crash != null && waited >= 5) {
+                    Spacer(Modifier.height(10.dp))
+                    Text("Naada crashed just now:\n" + crash.second.lines().take(6).joinToString("\n"),
+                        color = Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.labelSmall,
+                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                }
                 // Show the steps, so a stuck start explains itself (screenshot this for Claude).
                 val steps by com.adabala.naada.playback.RoutineRunner.log.collectAsState()
                 if (waited >= 8 && steps.isNotEmpty()) {

@@ -160,13 +160,17 @@ class PlaybackService : MediaLibraryService() {
                         .firstOrNull { it.type == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
                 }.getOrNull() else null
                 runCatching { player.setPreferredAudioDevice(speaker) }
-                player.setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(if (alarm) C.USAGE_ALARM else C.USAGE_MEDIA)
-                        .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
-                        .build(),
-                    /* handleAudioFocus = */ true
-                )
+                // ExoPlayer only manages audio focus for media audio — asking it to for alarm
+                // audio throws (that was the crash). An alarm doesn't need to wait for focus anyway.
+                runCatching {
+                    player.setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(if (alarm) C.USAGE_ALARM else C.USAGE_MEDIA)
+                            .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                            .build(),
+                        /* handleAudioFocus = */ !alarm
+                    )
+                }.onFailure { android.util.Log.w("Naada", "audio attributes", it) }
             }
         }
 
