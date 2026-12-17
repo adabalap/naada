@@ -230,7 +230,7 @@ fun NaadaRoot(
                             composable("downloads") { DownloadsScreen() }
                             composable("settings") { SettingsScreen() }
                             composable("trivia") { TriviaScreen() }
-                            composable("family") { FamilyScreen() }
+                            composable("family") { com.adabala.naada.ui.screens.FamilyScreen() }
                             composable("podcasts") { PodcastsScreen() }
                             composable("briefing") { BriefingSetupScreen() }
                             composable("podshow/{key}") { PodShowScreen(it.arg("key")) }

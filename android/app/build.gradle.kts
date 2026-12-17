@@ -105,6 +105,7 @@ dependencies {
     implementation("androidx.media3:media3-transformer:$media3")   // cutting ringtones
     implementation("androidx.media3:media3-cast:$media3")          // play on a TV / speaker
     implementation("androidx.mediarouter:mediarouter:1.7.0")
+    implementation("androidx.appcompat:appcompat:1.7.0")
 
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
