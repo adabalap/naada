@@ -87,6 +87,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
@@ -172,6 +175,7 @@ fun NowPlayingScreen(onClose: () -> Unit, startOnQueue: Boolean = false) {
                             maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
                     }
                     val navL = com.adabala.naada.ui.LocalNav.current
+                    com.adabala.naada.playback.CastButton(Color.White)
                     IconButton(onClick = { navL.listen() }) {
                         Icon(Icons.Rounded.Groups, "Listen together", tint = Color.White)
                     }
@@ -262,6 +266,7 @@ fun NowPlayingScreen(onClose: () -> Unit, startOnQueue: Boolean = false) {
                         PanelButton(Icons.Rounded.AutoAwesome, "Story", panel == Panel.Story) { panel = if (panel == Panel.Story) Panel.Art else Panel.Story }
                     }
                     PanelButton(Icons.AutoMirrored.Rounded.QueueMusic, "Queue", panel == Panel.Queue) { panel = if (panel == Panel.Queue) Panel.Art else Panel.Queue }
+                    if (!song.isPodcast) SoundButton()
                     PanelButton(if (sleep != null) Icons.Rounded.Bedtime else Icons.Rounded.BedtimeOff, sleepLabel(sleep), sleep != null) { showSleep = true }
                     PanelButton(if (dl?.done == true) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
                         when { dl?.done == true -> "Saved"; dl?.active == true -> "${dl.percent.toInt().coerceAtLeast(0)}%"; else -> "Save" },
@@ -402,17 +407,57 @@ private fun speedLabel(x: Float) = (if (x % 1f == 0f) "${x.toInt()}" else "$x".t
 @Composable
 private fun SpeedButton(current: Float, onPick: (Float) -> Unit) {
     var open by remember { mutableStateOf(false) }
+    val graph = LocalGraph.current
+    val settings by graph.settings.state.collectAsState()
+    val scope = rememberCoroutineScope()
     Box {
-        PanelButton(Icons.Rounded.Speed, speedLabel(current), current != 1f) { open = true }
+        PanelButton(Icons.Rounded.Speed, speedLabel(current), current != 1f || settings.skipSilence) { open = true }
         androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             SPEEDS.forEach { x ->
                 androidx.compose.material3.DropdownMenuItem(
                     text = { Text(speedLabel(x), fontWeight = if (x == current) FontWeight.Bold else null) },
                     onClick = { open = false; onPick(x) })
             }
+            androidx.compose.material3.HorizontalDivider()
+            // Trim pauses in talk shows — applies from the next episode or when you resume.
+            androidx.compose.material3.DropdownMenuItem(
+                text = { Text(if (settings.skipSilence) "✓ Skip silences" else "Skip silences") },
+                onClick = { open = false; scope.launch { graph.settings.setSkipSilence(!settings.skipSilence) } })
         }
     }
 }
+
+/** The sound preset (equaliser) for music. */
+@Composable
+private fun SoundButton() {
+    val graph = LocalGraph.current
+    val settings by graph.settings.state.collectAsState()
+    val scope = rememberCoroutineScope()
+    var open by remember { mutableStateOf(false) }
+    Box {
+        PanelButton(Icons.Rounded.GraphicEq, EQ_PRESETS.firstOrNull { it.first == settings.eq }?.second ?: "Sound", settings.eq != "normal") { open = true }
+        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            EQ_PRESETS.forEach { (id, label, hint) ->
+                androidx.compose.material3.DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(label, fontWeight = if (id == settings.eq) FontWeight.Bold else null)
+                            Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    },
+                    onClick = { open = false; scope.launch { graph.settings.setEq(id) } })
+            }
+        }
+    }
+}
+
+internal val EQ_PRESETS = listOf(
+    Triple("normal", "Normal", "As recorded"),
+    Triple("bass", "Bass", "Deeper beats for film songs"),
+    Triple("vocal", "Vocal", "Clearer singing and words"),
+    Triple("devotional", "Devotional", "Warm, soft temple sound"),
+    Triple("night", "Night", "Gentle — less boom, less hiss"),
+)
 
 /** Show notes for the playing episode. */
 @Composable

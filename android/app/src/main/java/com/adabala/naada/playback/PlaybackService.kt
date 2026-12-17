@@ -38,6 +38,8 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 /**
  * The native foreground service that keeps music alive with the screen off,
@@ -47,6 +49,7 @@ import kotlinx.coroutines.launch
 class PlaybackService : MediaLibraryService() {
 
     private var session: MediaLibrarySession? = null
+    private var castBridge: CastBridge? = null
     private val browser by lazy { AutoBrowser(app.graph) }
     private lateinit var player: ExoPlayer
     private val app get() = application as NaadaApp
@@ -105,6 +108,7 @@ class PlaybackService : MediaLibraryService() {
         val prefs = app.graph.podcasts.prefs.value
         if (song.isPodcast) {
             if (player.playbackParameters.speed != prefs.speed) player.setPlaybackSpeed(prefs.speed)
+            player.skipSilenceEnabled = app.graph.settings.state.value.skipSilence
             // A daily briefing flows bulletin → bulletin → music on its own.
             val briefing = song.kind == "briefing"
             player.pauseAtEndOfMediaItems = !briefing && !prefs.autoNext
@@ -115,6 +119,7 @@ class PlaybackService : MediaLibraryService() {
         } else {
             if (player.playbackParameters.speed != 1f) player.setPlaybackSpeed(1f)
             player.pauseAtEndOfMediaItems = false
+            player.skipSilenceEnabled = false
         }
     }
 
@@ -133,6 +138,9 @@ class PlaybackService : MediaLibraryService() {
                     .build()
         }
         scope.launch { graph.settings.state.collect { evenVolume.evenVolume = it.evenVolume } }
+        scope.launch {
+            graph.settings.state.map { it.eq }.distinctUntilChanged().collect { if (::player.isInitialized) applyEq() }
+        }
 
         player = ExoPlayer.Builder(this, renderers)
             .setMediaSourceFactory(DefaultMediaSourceFactory(graph.playback.playbackFactory))
@@ -184,6 +192,7 @@ class PlaybackService : MediaLibraryService() {
         session = MediaLibrarySession.Builder(this, player, SessionCallback())
             .setSessionActivity(openApp)
             .build()
+        castBridge = runCatching { CastBridge(this, player, { session }, graph.api, scope) }.getOrNull()
 
         setMediaNotificationProvider(
             DefaultMediaNotificationProvider.Builder(this).build().apply {
@@ -216,6 +225,9 @@ class PlaybackService : MediaLibraryService() {
     override fun onDestroy() {
         handler.removeCallbacks(progressTick)
         handler.removeCallbacks(fadeTick)
+        handler.removeCallbacks(reportRunnable)
+        runCatching { eq?.release() }
+        castBridge?.release()
         saveEpisodeProgress()
         scope.cancel()
         saveQueue()
@@ -264,6 +276,64 @@ class PlaybackService : MediaLibraryService() {
      */
     private var autoplayFor: String? = null
 
+    // ── Sound presets (equaliser) ───────────────────────────────────────────
+    private var eq: android.media.audiofx.Equalizer? = null
+    private var eqSession = -1
+
+    /** Shapes the sound per the chosen preset, using the phone's own equaliser. */
+    private fun applyEq() {
+        val preset = app.graph.settings.state.value.eq
+        val session = player.audioSessionId
+        runCatching {
+            if (preset == "normal" || session == C.AUDIO_SESSION_ID_UNSET) {
+                eq?.enabled = false
+                return
+            }
+            if (eq == null || eqSession != session) {
+                eq?.release()
+                eq = android.media.audiofx.Equalizer(0, session)
+                eqSession = session
+            }
+            val e = eq ?: return
+            val (minL, maxL) = e.bandLevelRange.let { it[0].toInt() to it[1].toInt() }
+            for (b in 0 until e.numberOfBands) {
+                val hz = e.getCenterFreq(b.toShort()) / 1000
+                val mb = eqGain(preset, hz).coerceIn(minL, maxL)
+                e.setBandLevel(b.toShort(), mb.toShort())
+            }
+            e.enabled = true
+        }.onFailure { android.util.Log.w("Naada", "equaliser", it) }
+    }
+
+    /** Gain in millibels for a band centred at [hz], per preset. */
+    private fun eqGain(preset: String, hz: Int): Int = when (preset) {
+        "bass" -> when { hz <= 100 -> 700; hz <= 250 -> 450; hz <= 600 -> 150; else -> 0 }
+        "vocal" -> when { hz <= 150 -> -300; hz <= 600 -> 0; hz <= 4000 -> 450; else -> 200 }
+        "devotional" -> when { hz <= 100 -> 100; hz <= 600 -> 350; hz <= 2500 -> 150; hz <= 6000 -> 0; else -> -250 }
+        "night" -> when { hz <= 150 -> -500; hz <= 600 -> -150; hz <= 4000 -> 0; else -> -400 }
+        else -> 0
+    }
+
+    // ── Family: tell the server what's playing (if sharing is on) ───────────
+    private var reportedKey = ""
+    private val reportRunnable = Runnable {
+        val g = app.graph
+        val song = player.currentMediaItem?.toSong()?.takeIf { it.kind != "briefing" }
+        val share = g.settings.state.value.shareListening && g.profiles.state.value.current != null
+        val playing = player.isPlaying
+        val key = if (!share || song == null) "off" else "${song.id}|$playing"
+        if (key == reportedKey) return@Runnable
+        reportedKey = key
+        scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { g.api.putNowPlaying(if (key == "off") null else song, playing) }
+        }
+    }
+    /** Debounced: a burst of skips sends one update. */
+    private fun reportNowPlaying() {
+        handler.removeCallbacks(reportRunnable)
+        handler.postDelayed(reportRunnable, 4_000)
+    }
+
     private fun maybeAutoplay() {
         val graph = app.graph
         if (!graph.settings.state.value.autoplay) return
@@ -278,7 +348,13 @@ class PlaybackService : MediaLibraryService() {
             val have = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }.toSet()
             val more = runCatching {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { graph.api.radio(song.id, lang).songs }
-            }.getOrDefault(emptyList()).filter { it.id !in have }.take(15)
+            }.getOrDefault(emptyList()).filter { it.id !in have }
+                .let { all ->
+                    // Fewer repeats: skip songs you've heard in the last 3 days, unless that leaves too few.
+                    if (!graph.settings.state.value.fewerRepeats) all
+                    else { val heard = com.adabala.naada.data.recentlyHeard(graph.library.library.value, 3)
+                        all.filter { it.id !in heard }.takeIf { it.size >= 5 } ?: all }
+                }.take(15)
             if (more.isNotEmpty()) {
                 more.forEach { graph.playback.resolver.prime(it) }
                 player.addMediaItems(more.map { it.toMediaItem() })
@@ -403,6 +479,7 @@ class PlaybackService : MediaLibraryService() {
 
     private inner class PlayerEvents : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            reportNowPlaying()
             fadeInUntilMs = if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) FADE_MS else 0L
             evenVolume.fadeTarget = if (fadeInUntilMs > 0 && app.graph.settings.state.value.fadeSongs) 0.08f else 1f
             applyItemPolicy(seekToResume = true)
@@ -427,7 +504,10 @@ class PlaybackService : MediaLibraryService() {
             if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) saveQueue()
         }
 
+        override fun onAudioSessionIdChanged(audioSessionId: Int) { applyEq() }
+
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            reportNowPlaying()
             handler.removeCallbacks(progressTick)
             pushWidget()
             // Played fine, so a later failure of this song (an expired URL hours from now)

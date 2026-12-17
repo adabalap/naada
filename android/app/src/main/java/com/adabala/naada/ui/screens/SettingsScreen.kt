@@ -53,6 +53,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.material3.FilterChip
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
@@ -205,6 +206,23 @@ fun SettingsScreen() {
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Switch(checked = settings.fadeSongs, onCheckedChange = { on -> scope.launch { graph.settings.setFadeSongs(on) } })
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Fewer repeats", style = MaterialTheme.typography.bodyLarge)
+                    Text("Autoplay and your mixes skip songs you've heard in the last 3 days",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(checked = settings.fewerRepeats, onCheckedChange = { on -> scope.launch { graph.settings.setFewerRepeats(on) } })
+            }
+            Spacer(Modifier.height(12.dp))
+            Text("Sound", style = MaterialTheme.typography.bodyLarge)
+            Text("Also on the player's Sound button", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                items(EQ_PRESETS) { (id, label, _) ->
+                    FilterChip(selected = settings.eq == id, onClick = { scope.launch { graph.settings.setEq(id) } }, label = { Text(label) })
+                }
             }
             Spacer(Modifier.height(12.dp))
             val smartStatus by graph.smart.status.collectAsState()

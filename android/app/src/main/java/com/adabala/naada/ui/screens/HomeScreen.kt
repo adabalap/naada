@@ -154,6 +154,7 @@ fun HomeScreen() {
                     Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             }
             item { MomentCard(mixes) }
+            item { FestivalCard() }
             item { HitsTiles(lang) }
 
             // Home follows the day: new music first in the morning, your mixes first in the evening.

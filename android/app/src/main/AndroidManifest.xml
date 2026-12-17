@@ -103,6 +103,9 @@
 
         <receiver android:name=".playback.AlarmReceiver" android:exported="false" />
         <receiver android:name=".playback.AlarmActionReceiver" android:exported="false" />
+        <meta-data
+            android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME"
+            android:value="com.adabala.naada.playback.CastOptionsProvider" />
 
         <receiver android:name=".playback.BootReceiver" android:exported="false">
             <intent-filter>

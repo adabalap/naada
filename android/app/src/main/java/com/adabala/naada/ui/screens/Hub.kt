@@ -1,5 +1,9 @@
 package com.adabala.naada.ui.screens
 
+import androidx.compose.material.icons.rounded.FamilyRestroom
+
+import androidx.compose.material.icons.rounded.DirectionsCar
+
 import com.adabala.naada.ui.components.Load
 
 import com.adabala.naada.ui.components.rememberLoader
@@ -172,6 +176,7 @@ fun ExploreScreen() {
             IconButton(onClick = { nav.search(voice = true) }) { Icon(Icons.Rounded.Mic, "Voice search", tint = cs.primary) }
         }
 
+        FestivalCard(Modifier.padding(top = 8.dp))
         // Charts, as real covers.
         val (top, fresh) = rememberChartCovers(lang)
         val label = lang.replaceFirstChar { it.uppercase() }
@@ -313,9 +318,11 @@ fun YouScreen() {
             YouRow(Icons.Rounded.History, "History", "Everything you've played") { nav.history() }
         }
         YouGroup("Features") {
+            YouRow(Icons.Rounded.FamilyRestroom, "Family", "What everyone's playing, and a shared playlist") { nav.family() }
             YouRow(Icons.Rounded.Groups, "Listen together", "Play in sync with family") { nav.listen() }
             YouRow(Icons.Rounded.Alarm, "Wake-up routine", "Music instead of a beep") { nav.routine() }
             YouRow(Icons.Rounded.Lightbulb, "Trivia", "Stories behind the songs") { nav.trivia() }
+            YouRow(Icons.Rounded.DirectionsCar, "Car mode", "Big buttons for driving") { nav.car() }
         }
         YouGroup("People") {
             YouRow(Icons.Rounded.PersonAdd, "Add a profile", "For family and friends") { nav.addProfile() }

@@ -658,6 +658,91 @@ def put_follows():
     return jsonify({"rev": rev, "follows": out})
 
 
+# ── Family: what everyone's playing, and one playlist everyone shares ─────────
+
+def _meta_json(conn, k, default):
+    row = conn.execute("SELECT v FROM meta WHERE k=?", (k,)).fetchone()
+    if not row:
+        return default
+    try:
+        return json.loads(row["v"])
+    except Exception:
+        return default
+
+
+@bp.route("/family/nowplaying", methods=["PUT"])
+def put_nowplaying():
+    """The app reports the song it's playing (or {} when stopped / sharing is off)."""
+    err = _need_user()
+    if err:
+        return err
+    body = request.get_json(silent=True) or {}
+    song = body.get("song")
+    conn, uid = _db(), _uid()
+    val = {"song": _clean_song(song), "at": time.time(), "playing": bool(body.get("playing"))} \
+        if isinstance(song, dict) and song.get("id") else {}
+    with conn:
+        conn.execute("INSERT OR REPLACE INTO meta(k, v) VALUES(?, ?)", ("nowplaying:" + uid, json.dumps(val)))
+    return jsonify({"ok": True})
+
+
+@bp.route("/family")
+def family():
+    """Everyone on this server: name, colour, what they're playing (if shared, last 2 h), plus the family playlist."""
+    err = _need_user()
+    if err:
+        return err
+    conn, me_id = _db(), _uid()
+    people = []
+    for u in conn.execute("SELECT * FROM users WHERE disabled=0 ORDER BY is_admin DESC, created_at"):
+        d = _public_user(u)
+        np = _meta_json(conn, "nowplaying:" + u["id"], {})
+        if np.get("song") and time.time() - float(np.get("at", 0)) < 2 * 3600:
+            d["now"] = {"song": np["song"], "at": np["at"], "playing": np.get("playing", False)}
+        d["me"] = u["id"] == me_id
+        people.append(d)
+    return jsonify({"people": people, "playlist": _meta_json(conn, "family_playlist", {"songs": [], "updated": 0})})
+
+
+@bp.route("/family/playlist", methods=["POST"])
+def family_playlist_add():
+    """Add songs to the shared family playlist (newest first, no duplicates, max 300)."""
+    err = _need_user()
+    if err:
+        return err
+    raw = (request.get_json(silent=True) or {}).get("songs") or []
+    conn = _db()
+    me = current_user()
+    with conn:
+        pl = _meta_json(conn, "family_playlist", {"songs": [], "updated": 0})
+        have = {s.get("id") for s in pl["songs"]}
+        added = []
+        for s in raw[:50]:
+            c = _clean_song(s) if isinstance(s, dict) else None
+            if c and c.get("id") and c["id"] not in have:
+                c["added_by"] = me["name"]
+                added.append(c)
+                have.add(c["id"])
+        pl["songs"] = (added + pl["songs"])[:300]
+        pl["updated"] = time.time()
+        conn.execute("INSERT OR REPLACE INTO meta(k, v) VALUES(?, ?)", ("family_playlist", json.dumps(pl)))
+    return jsonify(pl)
+
+
+@bp.route("/family/playlist/<song_id>", methods=["DELETE"])
+def family_playlist_remove(song_id):
+    err = _need_user()
+    if err:
+        return err
+    conn = _db()
+    with conn:
+        pl = _meta_json(conn, "family_playlist", {"songs": [], "updated": 0})
+        pl["songs"] = [s for s in pl["songs"] if s.get("id") != song_id]
+        pl["updated"] = time.time()
+        conn.execute("INSERT OR REPLACE INTO meta(k, v) VALUES(?, ?)", ("family_playlist", json.dumps(pl)))
+    return jsonify(pl)
+
+
 @bp.route("/library")
 def library():
     err = _need_user()

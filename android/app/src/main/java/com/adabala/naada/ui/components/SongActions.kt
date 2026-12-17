@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.FamilyRestroom
 import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material3.AlertDialog
@@ -144,6 +145,14 @@ fun SongActionsSheet(
                 }
             }
             if (!song.isPodcast) Action(Icons.Rounded.NotificationsActive, "Make a ringtone") { close { nav.ringtone(song) } }
+            if (!song.isPodcast && graph.profiles.state.value.current != null) Action(Icons.Rounded.FamilyRestroom, "Add to family playlist") {
+                close {
+                    graph.scope.launch {
+                        val ok = com.adabala.naada.ui.screens.addToFamily(graph, song)
+                        toast(context, if (ok) "Added to the family playlist" else "Couldn't add — check your connection")
+                    }
+                }
+            }
             val listenMode by graph.listen.mode.collectAsState()
             (listenMode as? com.adabala.naada.playback.ListenTogether.Mode.Listening)?.let { lm ->
                 if (!song.isPodcast) Action(Icons.Rounded.Groups, "Suggest to ${lm.session.host.name}") {

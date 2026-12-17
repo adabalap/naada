@@ -301,6 +301,28 @@ class Accounts(unittest.TestCase):
         lib = self.c.get("/api/v1/library", headers=H).get_json()
         self.assertEqual(lib["follows"], [{"id": "455", "name": "Thaman S", "image": "https://i"}])
 
+    def test_family(self):
+        r = self.join("Kalyani")
+        kh = {"X-Naada-Token": r.get_json()["token"]}
+        song = {"id": "abc", "title": "Pranaamam", "artist": "Shankar Mahadevan", "image": "https://i"}
+        self.assertEqual(self.c.put("/api/v1/family/nowplaying", json={"song": song, "playing": True}, headers=kh).status_code, 200)
+        fam = self.c.get("/api/v1/family", headers=H).get_json()
+        k = [p for p in fam["people"] if p["name"] == "Kalyani"][0]
+        self.assertEqual(k["now"]["song"]["title"], "Pranaamam")
+        self.assertTrue(k["now"]["playing"])
+        # Stopped / not sharing clears it.
+        self.c.put("/api/v1/family/nowplaying", json={}, headers=kh)
+        fam = self.c.get("/api/v1/family", headers=H).get_json()
+        self.assertNotIn("now", [p for p in fam["people"] if p["name"] == "Kalyani"][0])
+        # Shared playlist: anyone adds, no duplicates, anyone removes.
+        self.c.post("/api/v1/family/playlist", json={"songs": [song, song]}, headers=kh)
+        pl = self.c.post("/api/v1/family/playlist", json={"songs": [{"id": "x2", "title": "Two"}]}, headers=H).get_json()
+        self.assertEqual([s["id"] for s in pl["songs"]], ["x2", "abc"])
+        self.assertEqual(pl["songs"][1]["added_by"], "Kalyani")
+        pl = self.c.delete("/api/v1/family/playlist/abc", headers=kh).get_json()
+        self.assertEqual([s["id"] for s in pl["songs"]], ["x2"])
+        self.assertEqual(self.c.get("/api/v1/family").status_code, 401)
+
     def test_login_lockout_and_signin_code(self):
         self.assertEqual(self.join("Anand", pin="1357").status_code, 200)
         ok = self.c.post("/api/v1/auth/login", json={"name": "anand", "pin": "1357"})

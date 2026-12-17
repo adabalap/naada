@@ -22,6 +22,7 @@ import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.automirrored.rounded.Notes
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.IosShare
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -123,6 +124,21 @@ fun ShareSheet(name: String, songs: List<Song>, onDismiss: () -> Unit) {
             )
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
 
+            // One song: a picture card with the cover and a lyric line.
+            if (songs.size == 1) ShareOption(Icons.Rounded.Image, "Picture card (cover + lyric line)", Color(0xFFE1306C)) {
+                busy = true
+                scope.launch {
+                    val song = songs[0]
+                    val lyric = runCatching { graph.api.lyrics(song) }.getOrNull()
+                        ?.let { SongCard.pickLine(it.lyrics.ifBlank { it.synced }) }
+                    val file = runCatching { SongCard.make(context, song, lyric) }.getOrNull()
+                    val url = link ?: runCatching { graph.api.share(name, songs).url }.getOrNull()
+                    busy = false
+                    if (file == null) toast(context, "Couldn't make the picture")
+                    else SongCard.share(context, file, shareMessage(name, songs, url))
+                    onDismiss()
+                }
+            }
             ShareOption(Icons.AutoMirrored.Rounded.Chat, "WhatsApp", Color(0xFF25D366)) {
                 withLink { url ->
                     val text = shareMessage(name, songs, url)

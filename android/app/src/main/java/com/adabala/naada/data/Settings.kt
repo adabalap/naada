@@ -34,6 +34,10 @@ data class AppSettings(
     val smartDownloads: Boolean = false, // keep liked / Top 50 / mixes downloaded on Wi-Fi
     val smartLimitGb: Int = 2,
     val largeButtons: Boolean = false,   // bigger tap targets everywhere
+    val eq: String = "normal",           // sound preset: normal | bass | vocal | devotional | night
+    val shareListening: Boolean = true,  // family can see what you're playing
+    val skipSilence: Boolean = false,    // podcasts: trim pauses
+    val fewerRepeats: Boolean = true,    // autoplay & mixes skip songs heard in the last 3 days
     val textScale: Float = 1f,           // 1.0 / 1.15 / 1.3
 )
 
@@ -52,6 +56,10 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
         val fadeSongs = booleanPreferencesKey("fade_songs")
         val smartDownloads = booleanPreferencesKey("smart_downloads")
         val largeButtons = booleanPreferencesKey("large_buttons")
+        val eq = androidx.datastore.preferences.core.stringPreferencesKey("eq")
+        val shareListening = booleanPreferencesKey("share_listening")
+        val skipSilence = booleanPreferencesKey("skip_silence")
+        val fewerRepeats = booleanPreferencesKey("fewer_repeats")
         val smartLimitGb = androidx.datastore.preferences.core.intPreferencesKey("smart_limit_gb")
         val textScale = androidx.datastore.preferences.core.floatPreferencesKey("text_scale")
         val orbitIntro = booleanPreferencesKey("orbit_intro")
@@ -77,6 +85,10 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
             smartDownloads = p[K.smartDownloads] ?: false,
             smartLimitGb = p[K.smartLimitGb] ?: 2,
             largeButtons = p[K.largeButtons] ?: false,
+            eq = p[K.eq] ?: "normal",
+            shareListening = p[K.shareListening] ?: true,
+            skipSilence = p[K.skipSilence] ?: false,
+            fewerRepeats = p[K.fewerRepeats] ?: true,
             textScale = p[K.textScale] ?: 1f,
         )
     }
@@ -109,6 +121,10 @@ class SettingsStore(private val context: Context, scope: CoroutineScope) {
     suspend fun setSmartDownloads(on: Boolean) = context.dataStore.edit { it[K.smartDownloads] = on }
     suspend fun setSmartLimitGb(gb: Int) = context.dataStore.edit { it[K.smartLimitGb] = gb }
     suspend fun setLargeButtons(on: Boolean) = context.dataStore.edit { it[K.largeButtons] = on }
+    suspend fun setEq(v: String) = context.dataStore.edit { it[K.eq] = v }
+    suspend fun setShareListening(on: Boolean) = context.dataStore.edit { it[K.shareListening] = on }
+    suspend fun setSkipSilence(on: Boolean) = context.dataStore.edit { it[K.skipSilence] = on }
+    suspend fun setFewerRepeats(on: Boolean) = context.dataStore.edit { it[K.fewerRepeats] = on }
     suspend fun setTextScale(v: Float) = context.dataStore.edit { it[K.textScale] = v }
 
     init {

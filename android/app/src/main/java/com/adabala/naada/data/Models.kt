@@ -241,6 +241,46 @@ data class FollowedReleases(
     val building: Boolean = false,
 )
 
+// ── Family ──────────────────────────────────────────────────────────────────
+@Serializable
+data class FamilyNow(val song: Song, val at: Double = 0.0, val playing: Boolean = false)
+
+@Serializable
+data class FamilyPerson(
+    val id: String,
+    val name: String,
+    val color: String = "",
+    @SerialName("is_admin") val isAdmin: Boolean = false,
+    val now: FamilyNow? = null,
+    val me: Boolean = false,
+)
+
+@Serializable
+data class FamilySong(
+    val id: String,
+    val title: String = "",
+    val artist: String = "",
+    val image: String = "",
+    val album: String = "",
+    val language: String = "",
+    val duration: Int = 0,
+    @SerialName("added_by") val addedBy: String = "",
+) {
+    fun toSong() = Song(id = id, title = title, artist = artist, image = image, album = album, language = language, duration = duration)
+}
+
+@Serializable
+data class FamilyPlaylist(val songs: List<FamilySong> = emptyList(), val updated: Double = 0.0)
+
+@Serializable
+data class FamilyInfo(val people: List<FamilyPerson> = emptyList(), val playlist: FamilyPlaylist = FamilyPlaylist())
+
+@Serializable
+data class NowPlayingBody(val song: Song? = null, val playing: Boolean = false)
+
+@Serializable
+data class SongsBody(val songs: List<Song>)
+
 @Serializable
 data class SharedPlaylist(
     val id: String = "",

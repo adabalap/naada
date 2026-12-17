@@ -10,6 +10,12 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Calendar
 
+/** Song ids played in the last [days] days — "fewer repeats" keeps these out of fresh suggestions. */
+fun recentlyHeard(lib: LibraryData, days: Int): Set<String> {
+    val since = System.currentTimeMillis() / 1000.0 - days * 86_400
+    return lib.history.filter { it.playedAt >= since }.map { it.song.id }.toSet()
+}
+
 /** A playlist Naada builds for one person from their own listening. */
 data class Mix(val key: String, val title: String, val subtitle: String, val songs: List<Song>) {
     val images get() = songs.map { it.image }.filter { it.isNotBlank() }.distinct().take(4)
@@ -61,7 +67,9 @@ class MixRepository(private val library: LibraryRepository, private val api: Naa
                 async {
                     val mine = history.map { it.song }.filter { it.artist.startsWith(artist) }.distinctBy { it.id }
                     val seed = mine.firstOrNull() ?: return@async null
+                    val heardLately = recentlyHeard(library.library.value, 3)
                     val similar = runCatching { api.radio(seed.id, lang).songs }.getOrDefault(emptyList())
+                        .let { all -> all.filter { it.id !in heardLately }.takeIf { it.size >= 5 } ?: all }
                     val songs = (mine.take(10) + similar).distinctBy { it.id }.take(30)
                     if (songs.size < 5) null
                     else Mix("artist:$artist", "$artist mix", "${mine.size} of yours + similar songs", songs.shuffled())

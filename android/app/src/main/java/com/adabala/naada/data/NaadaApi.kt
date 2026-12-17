@@ -177,6 +177,14 @@ class NaadaApi(private val settings: SettingsStore, private val profiles: Profil
     suspend fun putFollows(follows: List<FollowedArtist>): RevResponse =
         send("library/follows", "PUT", NaadaJson.encodeToString(FollowsBody.serializer(), FollowsBody(follows)), ser())
 
+    // ── Family ──
+    suspend fun family(): FamilyInfo = get("family", ser())
+    suspend fun putNowPlaying(song: Song?, playing: Boolean) = send("family/nowplaying", "PUT",
+        NaadaJson.encodeToString(NowPlayingBody.serializer(), NowPlayingBody(song?.forStorage(), playing)), ser<kotlinx.serialization.json.JsonObject>())
+    suspend fun familyAdd(songs: List<Song>): FamilyPlaylist = send("family/playlist", "POST",
+        NaadaJson.encodeToString(SongsBody.serializer(), SongsBody(songs.map { it.forStorage() })), ser())
+    suspend fun familyRemove(id: String): FamilyPlaylist = send("family/playlist/$id", "DELETE", "{}", ser())
+
     /** New songs and albums by the artists you follow (last ~45 days). */
     suspend fun followedReleases(follows: List<FollowedArtist>): FollowedReleases = get(
         "hits/followed", ser(),

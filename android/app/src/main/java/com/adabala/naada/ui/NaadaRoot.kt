@@ -230,6 +230,7 @@ fun NaadaRoot(
                             composable("downloads") { DownloadsScreen() }
                             composable("settings") { SettingsScreen() }
                             composable("trivia") { TriviaScreen() }
+                            composable("family") { FamilyScreen() }
                             composable("podcasts") { PodcastsScreen() }
                             composable("briefing") { BriefingSetupScreen() }
                             composable("podshow/{key}") { PodShowScreen(it.arg("key")) }
@@ -345,6 +346,9 @@ fun NaadaRoot(
                 ) {
                     NowPlayingScreen(onClose = { showPlayer = false }, startOnQueue = playerOnQueue)
                 }
+                // Car mode covers everything until you exit.
+                val car by com.adabala.naada.ui.screens.CarMode.on.collectAsState()
+                if (car) com.adabala.naada.ui.screens.CarModeScreen()
             }
         }
     }
