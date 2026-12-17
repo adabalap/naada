@@ -183,26 +183,35 @@ object RoutineRunner {
         val r = g.routine.routine.value
         g.player.connect()
         if (!g.player.awaitReady()) return
+        // 1) Get sound going within seconds: play the opening right away.
+        //    (Before, the whole queue — including the news briefing — was built first,
+        //    which could take long enough that nothing played at all.)
         val opening: List<Song> = when {
-            r.start == "devotional" -> runCatching { g.api.searchSongs("Venkateswara Suprabhatam").songs.take(1) }.getOrDefault(emptyList())
+            r.start == "devotional" -> kotlinx.coroutines.withTimeoutOrNull(8_000) {
+                runCatching { g.api.searchSongs("Venkateswara Suprabhatam").songs.take(1) }.getOrNull()
+            }.orEmpty()
             r.start == "liked" -> g.library.library.value.likes.shuffled().take(5)
             r.start == "song" -> listOfNotNull(r.startSong)
             r.start.startsWith("playlist:") -> g.library.playlist(r.start.removePrefix("playlist:"))?.songs?.shuffled()?.take(5).orEmpty()
             else -> emptyList()
         }
-        val news: List<Song> = if (!r.briefing) emptyList() else runCatching {
-            g.buildBriefing().items
-        }.getOrDefault(emptyList())
         val music = if (r.music) g.library.recentSongs(25).shuffled() else emptyList()
-        val queue = (opening + news + music).distinctBy { it.id }
         // No internet at wake-up? Fall back to songs saved on the phone.
         val offline = g.playback.downloads.value.keys
-        val playable = queue.ifEmpty { g.library.library.value.likes.filter { it.id in offline }.shuffled().take(10) }
-        if (playable.isEmpty()) return
+        val first = opening.ifEmpty { music.take(1) }
+            .ifEmpty { g.library.library.value.likes.filter { it.id in offline }.shuffled().take(10) }
+            .ifEmpty { g.library.library.value.likes.shuffled().take(5) }
+        if (first.isEmpty()) return
         g.player.alarmAudio.value = true
-        // Start gently, then let it rise.
         if (r.fadeIn) g.player.fadeIn(30) else g.player.setVolume(1f)
-        g.player.play(playable, 0)
+        g.player.play(first, 0)
+
+        // 2) Then add the news briefing and your music behind it, without holding up the alarm.
+        val news: List<Song> = if (!r.briefing) emptyList() else kotlinx.coroutines.withTimeoutOrNull(25_000) {
+            runCatching { g.buildBriefing().items }.getOrNull()
+        }.orEmpty()
+        val rest = (news + music).filter { s -> first.none { it.id == s.id } }.distinctBy { it.id }
+        if (rest.isNotEmpty()) g.player.addToQueue(rest)
     }
 }
 

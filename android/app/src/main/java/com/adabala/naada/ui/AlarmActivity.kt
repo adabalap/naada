@@ -246,6 +246,16 @@ private fun AlarmContent(
                 }
             } else {
                 Text("Starting your routine…", color = Color.White.copy(alpha = 0.8f))
+                if (waited >= 12) {
+                    Spacer(Modifier.height(12.dp))
+                    Text("Taking longer than it should. Your alarm tone rings at 40 seconds if nothing starts.",
+                        color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(onClick = {
+                        val likes = graph.library.library.value.likes.shuffled()
+                        if (likes.isNotEmpty()) { graph.player.alarmAudio.value = true; graph.player.setVolume(1f); graph.player.play(likes, 0) }
+                    }) { Text("Play my liked songs", color = Color.White) }
+                }
             }
             Spacer(Modifier.weight(1f))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
