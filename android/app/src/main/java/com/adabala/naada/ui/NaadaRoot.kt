@@ -231,6 +231,7 @@ fun NaadaRoot(
                             composable("settings") { SettingsScreen() }
                             composable("trivia") { TriviaScreen() }
                             composable("family") { com.adabala.naada.ui.screens.FamilyScreen() }
+                            composable("identify") { com.adabala.naada.ui.screens.IdentifyScreen() }
                             composable("podcasts") { PodcastsScreen() }
                             composable("briefing") { BriefingSetupScreen() }
                             composable("podshow/{key}") { PodShowScreen(it.arg("key")) }

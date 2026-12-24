@@ -81,6 +81,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -173,6 +174,7 @@ fun ExploreScreen() {
             Icon(Icons.Rounded.Search, null, tint = cs.onSurfaceVariant)
             Spacer(Modifier.width(12.dp))
             Text("Search songs, artists…", color = cs.onSurfaceVariant, maxLines = 1, modifier = Modifier.weight(1f))
+            IconButton(onClick = { nav.identify() }) { Icon(Icons.Rounded.GraphicEq, "What's this song?", tint = cs.primary) }
             IconButton(onClick = { nav.search(voice = true) }) { Icon(Icons.Rounded.Mic, "Voice search", tint = cs.primary) }
         }
 

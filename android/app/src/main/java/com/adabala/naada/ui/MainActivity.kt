@@ -57,6 +57,7 @@ class Nav(private val nc: NavHostController) {
     fun settings() = go("settings")
     fun trivia() = go("trivia")
     fun family() = go("family")
+    fun identify() = go("identify")
     fun car() { com.adabala.naada.ui.screens.CarMode.on.value = true }
     fun newReleases(lang: String) = go("newreleases/$lang")
     fun featured(lang: String) = go("featured/$lang")

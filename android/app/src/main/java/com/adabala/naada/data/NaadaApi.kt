@@ -177,6 +177,11 @@ class NaadaApi(private val settings: SettingsStore, private val profiles: Profil
     suspend fun putFollows(follows: List<FollowedArtist>): RevResponse =
         send("library/follows", "PUT", NaadaJson.encodeToString(FollowsBody.serializer(), FollowsBody(follows)), ser())
 
+    /** Send a short recording; the server works out the song and finds it on JioSaavn. */
+    suspend fun identify(audio: ByteArray, mime: String = "audio/mp4"): IdentifyResult = withContext(Dispatchers.IO) {
+        callBlocking(request(url("ai/identify"), "POST", audio.toRequestBody(mime.toMediaType())), ser())
+    }
+
     // ── Family ──
     suspend fun family(): FamilyInfo = get("family", ser())
     suspend fun putNowPlaying(song: Song?, playing: Boolean) = send("family/nowplaying", "PUT",

@@ -68,6 +68,7 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.ui.Modifier
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.ui.draw.clip
@@ -306,6 +307,7 @@ private fun QuickPills(onVibe: () -> Unit) {
             }
         }
         item { HomePill(Icons.Rounded.AutoAwesome, "Play a vibe", onVibe) }
+        item { HomePill(Icons.Rounded.GraphicEq, "What's this song?") { nav.identify() } }
         item { HomePill(Icons.Rounded.CenterFocusStrong, "Focus") { nav.focus() } }
         item {
             HomePill(Icons.Rounded.Shuffle, "Shuffle liked") {

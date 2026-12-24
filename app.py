@@ -995,6 +995,21 @@ def gemini_generate(prompt, max_tokens=800, temperature=0.8):
     log.warning(f"Gemini: all models failed ({last_err})")
     return ""
 
+@app.route("/api/ai/identify", methods=["POST"])
+def ai_identify():
+    """What's this song? Body: the raw recording (audio/mp4 or audio/webm)."""
+    from identify import identify
+    mime = (request.content_type or "audio/mp4").split(";")[0]
+    if mime.startswith("multipart/"):
+        f = request.files.get("audio")
+        audio, mime = (f.read(), f.mimetype or "audio/mp4") if f else (b"", "audio/mp4")
+    else:
+        audio = request.get_data(cache=False)
+    result = identify(audio, mime, CONFIG, saavn, norm, log)
+    g = result.get("guess") or {}
+    log.info(f"Identify: {g.get('engine')} → {g.get('title')!r} ({g.get('confidence')}), {len(result.get('matches', []))} matches")
+    return jsonify(result)
+
 @app.route("/api/ai/status")
 def ai_status():
     return jsonify({"enabled": bool(CONFIG.get("gemini_api_key"))})

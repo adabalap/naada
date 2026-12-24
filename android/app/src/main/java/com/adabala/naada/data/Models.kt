@@ -281,6 +281,22 @@ data class NowPlayingBody(val song: Song? = null, val playing: Boolean = false)
 @Serializable
 data class SongsBody(val songs: List<Song>)
 
+// ── "What's this song?" ─────────────────────────────────────────────────────
+@Serializable
+data class IdentifyGuess(
+    val title: String = "",
+    val artist: String = "",
+    @SerialName("film_or_album") val album: String = "",
+    val language: String = "",
+    val confidence: String = "",
+    @SerialName("lyrics_heard") val lyricsHeard: String = "",
+    @SerialName("lyrics_roman") val lyricsRoman: String = "",
+    val engine: String = "",
+)
+
+@Serializable
+data class IdentifyResult(val guess: IdentifyGuess? = null, val matches: List<Song> = emptyList(), val error: String = "")
+
 @Serializable
 data class SharedPlaylist(
     val id: String = "",
