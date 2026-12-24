@@ -224,3 +224,16 @@ Check it from the server:
 
 If a source shows `"ok": false`, `grep "hits:" logs/*.log` gives the reason.
 YouTube's chart call is unofficial and the most likely to need a fix later.
+
+## "What's this song?" (song recognition)
+
+`identify.py` tries Shazam first (the free `shazamio` package from
+`requirements.txt` — no key needed), then Gemini (uses `gemini_api_key`).
+After pulling, install the new package once:
+
+    cd /opt/naada && pip install -r requirements.txt && sudo systemctl restart naada
+
+`shazamio` is an unofficial Shazam client. If it's missing or Shazam blocks it,
+recognition quietly falls back to Gemini; check `journalctl -u naada | grep Identify`
+to see which engine answered.
+

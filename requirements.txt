@@ -20,6 +20,10 @@ cryptography~=46.0
 # Podcast RSS feeds (pod.py) — pure Python, no compiled extensions
 feedparser~=6.0
 
+# "What's this song?" — Shazam recognition (identify.py). Unofficial Shazam
+# client; if it's missing or stops working, recognition falls back to Gemini.
+shazamio~=0.8
+
 # ─────────────────────────────────────────────────────────────────────────
 # Production server (for a dedicated / always-on host — NOT needed on Termux,
 # where naada.sh runs Flask's built-in server). Gunicorn is the recommended
