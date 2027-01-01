@@ -80,6 +80,8 @@ log = logging.getLogger("naada")
 
 # ── Flask app ──────────────────────────────────────────────────────────────
 app = Flask(__name__, static_folder="static", static_url_path="/static")
+# Biggest request we accept (backups, song-recognition clips). Protects memory.
+app.config["MAX_CONTENT_LENGTH"] = 20 * 1024 * 1024
 if _HAS_CORS:
     CORS(app)
 

@@ -77,6 +77,25 @@ class PlaybackService : MediaLibraryService() {
         }
     }
     private var lastRecordedId: String? = null
+    private var waitingForNetwork = false
+    private var netCallback: android.net.ConnectivityManager.NetworkCallback? = null
+
+    /** When the connection comes back after a network error, carry on playing. */
+    private fun watchNetwork() {
+        val cb = object : android.net.ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: android.net.Network) {
+                handler.post {
+                    if (waitingForNetwork && ::player.isInitialized && player.playerError != null) {
+                        waitingForNetwork = false
+                        player.prepare()
+                        player.play()
+                    }
+                }
+            }
+        }
+        runCatching { getSystemService(android.net.ConnectivityManager::class.java).registerDefaultNetworkCallback(cb) }
+            .onSuccess { netCallback = cb }
+    }
     private val scope = MainScope()
     private val handler = Handler(Looper.getMainLooper())
 
@@ -201,6 +220,7 @@ class PlaybackService : MediaLibraryService() {
         )
 
         restoreQueue()
+        watchNetwork()
 
         // Changing podcast speed / auto-next in the app applies immediately.
         scope.launch {
@@ -231,10 +251,10 @@ class PlaybackService : MediaLibraryService() {
         saveEpisodeProgress()
         scope.cancel()
         saveQueue()
-        session?.run {
-            player.release()
-            release()
-        }
+        runCatching { netCallback?.let { getSystemService(android.net.ConnectivityManager::class.java).unregisterNetworkCallback(it) } }
+        // Release the phone's player itself — while casting, the session holds the Cast player instead.
+        player.release()
+        session?.release()
         session = null
         super.onDestroy()
     }
@@ -541,6 +561,13 @@ class PlaybackService : MediaLibraryService() {
         override fun onPlayerError(error: PlaybackException) {
             val id = player.currentMediaItem?.mediaId ?: return
             app.graph.playback.resolver.invalidate(id)
+            // No internet: don't race through the whole queue skipping every song.
+            // Stay on this one; it starts again by itself when the connection returns.
+            if (error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+                error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT) {
+                waitingForNetwork = true
+                return
+            }
             if (retried.add(id)) {
                 // Most failures are an expired or rejected CDN URL: resolve again once.
                 player.prepare()

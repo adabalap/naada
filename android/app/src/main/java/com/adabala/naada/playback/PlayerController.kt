@@ -74,8 +74,20 @@ class PlayerController(
         if (controller != null) return
         scope.launch {
             val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
-            val c = runCatching { MediaController.Builder(context, token).buildAsync().await() }.getOrNull()
-                ?: return@launch
+            val c = runCatching {
+                MediaController.Builder(context, token)
+                    .setListener(object : MediaController.Listener {
+                        // The service was stopped (e.g. swiped away while paused). Forget this
+                        // controller so the next command reconnects instead of doing nothing.
+                        override fun onDisconnected(controller: MediaController) {
+                            if (this@PlayerController.controller === controller) {
+                                this@PlayerController.controller = null
+                                _ui.update { it.copy(connected = false, isPlaying = false, buffering = false) }
+                            }
+                        }
+                    })
+                    .buildAsync().await()
+            }.getOrNull() ?: return@launch
             controller = c
             c.addListener(object : Player.Listener {
                 override fun onEvents(player: Player, events: Player.Events) = refresh()
@@ -132,6 +144,7 @@ class PlayerController(
 
     /** Connects if needed and waits (up to [timeoutMs]) until commands will be accepted. */
     suspend fun awaitReady(timeoutMs: Long = 10_000): Boolean {
+        if (controller?.isConnected == false) controller = null
         connect()
         val deadline = System.currentTimeMillis() + timeoutMs
         while (controller == null && System.currentTimeMillis() < deadline) delay(100)
@@ -150,6 +163,13 @@ class PlayerController(
         }
     }
 
+    /** The controller, reconnecting first if the service went away. */
+    private fun live(): MediaController? {
+        val c = controller
+        if (c == null || !c.isConnected) { if (c != null) controller = null; connect() }
+        return controller?.takeIf { it.isConnected }
+    }
+
     fun pause() { controller?.pause() }
     fun resume() {
         val c = controller ?: return
@@ -160,8 +180,12 @@ class PlayerController(
 
     // ── Commands ───────────────────────────────────────────────────────────
     fun play(songs: List<Song>, startIndex: Int = 0, shuffle: Boolean = false, startPositionMs: Long = 0L) {
-        val c = controller ?: return
         if (songs.isEmpty()) return
+        val c = live() ?: run {
+            // Service was away: reconnect and play as soon as it's back.
+            scope.launch { if (awaitReady(5_000)) play(songs, startIndex, shuffle, startPositionMs) }
+            return
+        }
         songs.forEach { graph.resolver.prime(it) }
         // Episodes are never shuffled.
         val canShuffle = shuffle && songs.none { it.isPodcast }
@@ -224,7 +248,7 @@ class PlayerController(
     }
 
     fun togglePlay() {
-        val c = controller ?: return
+        val c = live() ?: run { scope.launch { if (awaitReady(5_000)) togglePlay() }; return }
         if (c.isPlaying) c.pause() else {
             if (c.playbackState == Player.STATE_IDLE) c.prepare()
             if (c.playbackState == Player.STATE_ENDED) c.seekTo(0, 0)
@@ -326,9 +350,13 @@ class PlayerController(
             val c = controller
             if (c != null) {
                 val startVol = c.volume
-                for (i in 20 downTo 1) { c.volume = startVol * i / 20f; delay(1000) }
-                c.pause()
-                c.volume = startVol
+                try {
+                    for (i in 20 downTo 1) { c.volume = startVol * i / 20f; delay(1000) }
+                    c.pause()
+                } finally {
+                    // Also when the timer is cancelled mid-fade — never leave the music quiet.
+                    c.volume = startVol
+                }
             }
             _sleep.value = null
         }

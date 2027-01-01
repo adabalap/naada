@@ -68,6 +68,7 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.WbSunny
@@ -367,9 +368,22 @@ private fun HitsTiles(lang: String) {
 @Composable
 internal fun rememberChartCovers(lang: String): Pair<List<String>, List<String>> {
     val graph = LocalGraph.current
-    val top = rememberLoader("cov-top-$lang") { graph.api.hits(lang).items.take(4).map { it.song.image } }
-    val fresh = rememberLoader("cov-fresh-$lang") { graph.api.fresh(lang).singles.take(4).map { it.image } }
-    return ((top.state as? Load.Ready)?.value.orEmpty()) to ((fresh.state as? Load.Ready)?.value.orEmpty())
+    // Kept for 20 minutes, so switching tabs doesn't fetch two charts every time.
+    var covers by remember(lang) { mutableStateOf(ChartCovers.get(lang) ?: (emptyList<String>() to emptyList())) }
+    LaunchedEffect(lang) {
+        if (ChartCovers.get(lang) != null) return@LaunchedEffect
+        val top = runCatching { graph.api.hits(lang).items.take(4).map { it.song.image } }.getOrDefault(emptyList())
+        val fresh = runCatching { graph.api.fresh(lang).singles.take(4).map { it.image } }.getOrDefault(emptyList())
+        covers = top to fresh
+        if (top.isNotEmpty() || fresh.isNotEmpty()) ChartCovers.put(lang, covers)
+    }
+    return covers
+}
+
+private object ChartCovers {
+    private val map = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Pair<List<String>, List<String>>>>()
+    fun get(lang: String) = map[lang]?.takeIf { System.currentTimeMillis() - it.first < 20 * 60_000 }?.second
+    fun put(lang: String, v: Pair<List<String>, List<String>>) { map[lang] = System.currentTimeMillis() to v }
 }
 
 @Composable

@@ -38,7 +38,8 @@ class EvenVolumeProcessor : BaseAudioProcessor() {
     private var fade = 1f                    // fade gain in use
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
-        if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT) throw AudioProcessor.UnhandledAudioFormatException(inputAudioFormat)
+        // Anything but 16-bit PCM passes through untouched rather than failing playback.
+        if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT) return AudioProcessor.AudioFormat.NOT_SET
         rate = inputAudioFormat.sampleRate
         channels = inputAudioFormat.channelCount
         return inputAudioFormat

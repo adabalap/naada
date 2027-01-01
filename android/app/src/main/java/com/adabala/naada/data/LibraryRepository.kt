@@ -290,23 +290,28 @@ class LibraryRepository(
     }
 
     suspend fun sync(): Boolean = mutex.withLock {
+        val forProfile = profileKey
         _sync.value = SyncState.Syncing
         try {
-            flushPending()
+            flushPending(forProfile)
             val since = _local.value.data.rev.takeIf { it > 0 && _local.value.pending.isEmpty() }
             val remote = api.library(since)
+            // Switched profile while downloading: this answer belongs to someone else.
+            if (profileKey != forProfile) return@withLock false
             if (!remote.unchanged) {
                 _local.update { cur ->
-                    // Changes made during the download stay queued in `pending`
-                    // and are pushed (then re-pulled) by the sync they scheduled.
-                    val next = cur.copy(data = remote.copy(unchanged = false))
-                    persist(next)
-                    next
+                    // A change made while downloading (a like, a new playlist) isn't in the
+                    // server's copy yet — keep showing ours; its own sync pushes then re-pulls.
+                    if (cur.pending.isNotEmpty()) cur
+                    else cur.copy(data = remote.copy(unchanged = false)).also { persist(it) }
                 }
                 _data.value = _local.value.data
             }
             _sync.value = SyncState.Idle
             true
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            if (profileKey == forProfile) _sync.value = SyncState.Idle
+            throw e
         } catch (e: ApiException) {
             Log.w(TAG, "sync api error", e)
             _sync.value = SyncState.Error
@@ -318,8 +323,9 @@ class LibraryRepository(
         }
     }
 
-    private suspend fun flushPending() {
+    private suspend fun flushPending(forProfile: String?) {
         while (true) {
+            if (profileKey != forProfile) return
             val op = _local.value.pending.firstOrNull() ?: return
             try {
                 if (sendOp(op)) continue

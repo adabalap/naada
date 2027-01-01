@@ -45,7 +45,8 @@ class SmartDownloads(private val context: Context, private val graph: AppGraph) 
             val have = graph.playback.downloads.value
             val mine = prefs.getStringSet("ids", emptySet()).orEmpty()
 
-            val add = wanted.filter { have[it.id] == null }
+            // Failed earlier (no signal, expired link)? Try again.
+            val add = wanted.filter { have[it.id]?.let { d -> !d.done && !d.active } ?: true }
             if (add.isNotEmpty()) graph.player.download(add)
             val drop = mine.filter { it !in wantedIds }
             drop.forEach { graph.player.removeDownload(it) }

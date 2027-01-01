@@ -76,6 +76,7 @@ fun IdentifyScreen() {
     var history by remember { mutableStateOf(IdentifiedHistory.load(context)) }
 
     fun start() {
+        if (state is IdState.Listening || state is IdState.Thinking) return
         scope.launch {
             // Pause Naada so we hear the other music, not ourselves.
             val wasPlaying = graph.player.ui.value.isPlaying
@@ -84,8 +85,12 @@ fun IdentifyScreen() {
             val rec = runCatching { startRecording(context, file) }.getOrElse {
                 state = IdState.Failed("Couldn't use the microphone: ${it.message}"); return@launch
             }
-            for (s in 10 downTo 1) { state = IdState.Listening(s); delay(1000) }
-            runCatching { rec.stop() }; rec.release()
+            try {
+                for (s in 10 downTo 1) { state = IdState.Listening(s); delay(1000) }
+            } finally {
+                // Always let go of the microphone — also when you leave the screen mid-listen.
+                runCatching { rec.stop() }; runCatching { rec.release() }
+            }
             state = IdState.Thinking
             val bytes = withContext(Dispatchers.IO) { runCatching { file.readBytes() }.getOrDefault(ByteArray(0)) }
             val result = runCatching { graph.api.identify(bytes, "audio/mp4") }
@@ -100,7 +105,10 @@ fun IdentifyScreen() {
                 },
                 onFailure = { IdState.Failed("Couldn't reach your Naada server.") },
             )
-            (state as? IdState.Done)?.result?.matches?.firstOrNull()?.let { IdentifiedHistory.add(context, it); history = IdentifiedHistory.load(context) }
+            val found = (state as? IdState.Done)?.result?.matches?.firstOrNull()
+            found?.let { IdentifiedHistory.add(context, it); history = IdentifiedHistory.load(context) }
+            // Nothing found: carry on with what you were listening to.
+            if (found == null && wasPlaying) graph.player.resume()
         }
     }
 
