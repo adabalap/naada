@@ -369,7 +369,9 @@ private fun HitsTiles(lang: String) {
 internal fun rememberChartCovers(lang: String): Pair<List<String>, List<String>> {
     val graph = LocalGraph.current
     // Kept for 20 minutes, so switching tabs doesn't fetch two charts every time.
-    var covers by remember(lang) { mutableStateOf(ChartCovers.get(lang) ?: (emptyList<String>() to emptyList())) }
+    var covers: Pair<List<String>, List<String>> by remember(lang) {
+        androidx.compose.runtime.mutableStateOf(ChartCovers.get(lang) ?: (emptyList<String>() to emptyList()))
+    }
     LaunchedEffect(lang) {
         if (ChartCovers.get(lang) != null) return@LaunchedEffect
         val top = runCatching { graph.api.hits(lang).items.take(4).map { it.song.image } }.getOrDefault(emptyList())
