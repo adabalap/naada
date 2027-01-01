@@ -237,7 +237,12 @@ class PlayerController(
         val c = controller ?: return
         graph.resolver.prime(song)
         if (c.mediaItemCount == 0) return play(listOf(song))
-        c.addMediaItem((c.currentMediaItemIndex + 1).coerceAtMost(c.mediaItemCount), song.toMediaItem())
+        val at = (c.currentMediaItemIndex + 1).coerceAtMost(c.mediaItemCount)
+        c.addMediaItem(at, song.toMediaItem())
+        // Shuffling? Make sure it really is next, not somewhere random.
+        if (c.shuffleModeEnabled) c.sendCustomCommand(
+            androidx.media3.session.SessionCommand(PlaybackService.CMD_NEXT_IN_SHUFFLE, android.os.Bundle.EMPTY),
+            android.os.Bundle().apply { putInt("index", at) })
     }
 
     fun addToQueue(songs: List<Song>) {

@@ -54,6 +54,28 @@ class PlaybackService : MediaLibraryService() {
     private lateinit var player: ExoPlayer
     private val app get() = application as NaadaApp
     private val likeCommand = SessionCommand(CMD_LIKE, Bundle.EMPTY)
+    private val nextInShuffle = SessionCommand(CMD_NEXT_IN_SHUFFLE, Bundle.EMPTY)
+
+    /**
+     * With shuffle on, ExoPlayer drops newly added songs at random spots in the
+     * shuffle, so "Play next" wouldn't play next. Move the song at [index] to
+     * right after the current one in the shuffle order.
+     */
+    private fun placeNextInShuffle(index: Int) {
+        val tl = player.currentTimeline
+        if (!player.shuffleModeEnabled || tl.isEmpty || index !in 0 until tl.windowCount) return
+        val order = mutableListOf<Int>()
+        var i = tl.getFirstWindowIndex(true)
+        while (i != C.INDEX_UNSET && order.size < tl.windowCount) {
+            order += i
+            i = tl.getNextWindowIndex(i, Player.REPEAT_MODE_OFF, true)
+        }
+        if (order.size != tl.windowCount) return
+        order.remove(index)
+        val at = order.indexOf(player.currentMediaItemIndex)
+        order.add(if (at < 0) 0 else at + 1, index)
+        player.setShuffleOrder(androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder(order.toIntArray(), System.nanoTime()))
+    }
     private val retried = HashSet<String>()
     private val evenVolume = EvenVolumeProcessor()
     private var fadeInUntilMs = 0L        // fade the song in when it started on its own
@@ -446,6 +468,7 @@ class PlaybackService : MediaLibraryService() {
         ): MediaSession.ConnectionResult {
             val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
                 .add(likeCommand)
+                .add(nextInShuffle)
                 .build()
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                 .setAvailableSessionCommands(commands)
@@ -462,6 +485,10 @@ class PlaybackService : MediaLibraryService() {
             customCommand: SessionCommand,
             args: Bundle
         ): ListenableFuture<SessionResult> {
+            if (customCommand.customAction == CMD_NEXT_IN_SHUFFLE) {
+                placeNextInShuffle(args.getInt("index", -1))
+                return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+            }
             if (customCommand.customAction == CMD_LIKE) {
                 player.currentMediaItem?.toSong()?.let { app.graph.library.toggleLike(it) }
                 updateLikeButton()
@@ -582,6 +609,7 @@ class PlaybackService : MediaLibraryService() {
 
     companion object {
         const val CMD_LIKE = "naada.LIKE"
+        const val CMD_NEXT_IN_SHUFFLE = "naada.NEXT_IN_SHUFFLE"
         private const val FADE_MS = 3_000L
     }
 }
